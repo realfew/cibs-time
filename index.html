@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CIBS Time</title>
+<meta name="description" content="CIBS crew hours: start, pause, stop on the job you are on.">
+<meta name="theme-color" content="#0D0D0D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="CIBS Time">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@1,800;1,900&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;700&display=swap">
+<style>
+:root{
+  --ink:#141414; --ink-soft:#5A5A54; --paper:#F5F4F0; --card:#FFFFFF; --black:#0D0D0D; --black-soft:#1C1C1C;
+  --yellow:#FDCA01; --yellow-deep:#E0B200; --yellow-soft:#FFF0BE; --line:#E0DED6; --ok:#2E7D32; --warn:#B26A00; --red:#B3261E; --grey:#93938E;
+  --display:"Archivo","Instrument Sans",system-ui,sans-serif; --body:"Instrument Sans",Inter,system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--body);background:var(--paper);color:var(--ink);line-height:1.45;-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh;overflow-x:hidden;padding-bottom:env(safe-area-inset-bottom)}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+input,select,textarea{font-size:16px}
+input,select,textarea{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2.5px solid var(--yellow);outline-offset:2px}
+.hidden{display:none!important}
+
+/* band */
+.band{background:var(--black);color:#F2F0EA;border-bottom:5px solid var(--yellow);padding:.7rem 16px calc(.7rem - 5px);display:flex;align-items:center;gap:.8rem;position:sticky;top:0;z-index:20;padding-top:calc(.7rem + env(safe-area-inset-top))}
+.band img{height:30px;width:auto;display:block}
+.band .who{margin-left:auto;font-family:var(--mono);font-size:.74rem;letter-spacing:.1em;text-transform:uppercase;color:var(--yellow)}
+.band .menubtn{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#F2F0EA}
+.band .menubtn:active{background:var(--black-soft)}
+.band .menubtn svg{width:24px;height:24px}
+
+/* menu sheet */
+.menu{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:flex;justify-content:flex-end}
+.menu .sheet{background:var(--card);width:min(82vw,320px);height:100%;padding:1.2rem 1rem;display:flex;flex-direction:column;gap:.3rem;overflow:auto}
+.menu .sheet h3{font-family:var(--display);font-style:italic;font-weight:900;text-transform:uppercase;font-size:1.1rem;color:var(--black);margin:.2rem 0 .6rem}
+.menu .sheet button{text-align:left;padding:.8rem .9rem;border-radius:12px;font-weight:500;font-size:1rem}
+.menu .sheet button.cur{background:var(--yellow-soft)}
+.menu .sheet button:active{background:var(--yellow-soft)}
+.menu .sheet .sp{flex:1}
+.menu .sheet .out{color:var(--red)}
+.menu .sheet .lbl{font-family:var(--mono);font-size:.64rem;letter-spacing:.16em;text-transform:uppercase;color:var(--grey);padding:.6rem .9rem .2rem}
+
+/* layout */
+.wrap{padding:16px;max-width:560px;margin:0 auto}
+h1{font-family:var(--display);font-weight:900;font-style:italic;text-transform:uppercase;font-size:1.55rem;line-height:1.05;letter-spacing:-.015em}
+h1 em{font-style:italic;color:var(--yellow-deep)}
+h2{font-family:var(--display);font-style:italic;font-weight:800;text-transform:uppercase;font-size:1.15rem;letter-spacing:-.01em;margin:1.2rem 0 .5rem}
+.eyebrow,.lbl{font-family:var(--mono);font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);display:block}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--ink-soft)}
+.small{font-size:.86rem}
+.row{display:flex;align-items:center;gap:.6rem}
+.sp{flex:1}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:.9rem 1rem;margin:.6rem 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;white-space:nowrap;background:var(--yellow);color:var(--black);border-radius:12px;padding:.8rem 1.1rem;font-weight:600;font-size:1rem;min-height:48px}
+.btn:active{background:var(--yellow-deep)}
+.btn.big{width:100%;font-family:var(--display);font-style:italic;font-weight:900;text-transform:uppercase;font-size:1.6rem;min-height:76px;border-radius:16px;letter-spacing:-.01em}
+.btn.dark{background:var(--black);color:#F2F0EA}
+.btn.dark:active{background:var(--black-soft)}
+.btn.ghost{background:var(--card);border:1.5px solid var(--line);color:var(--ink)}
+.btn.ghost:active{background:var(--yellow-soft)}
+.btn.red{background:var(--red);color:#fff}
+.btn.sm{min-height:38px;padding:.45rem .8rem;font-size:.9rem;border-radius:10px}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.field{display:block;margin:.7rem 0}
+.field input,.field select,.field textarea{width:100%;background:#FBFAF7;border:1.5px solid var(--line);border-radius:12px;padding:.8rem .9rem;font-size:1rem;margin-top:.25rem}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--yellow);outline:none}
+.chips{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
+.chips button{background:var(--card);border:1.5px solid var(--line);border-radius:99px;padding:.55rem .9rem;font-size:.92rem}
+.chips button[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--grey);flex:none}
+.dot.ok{background:var(--ok)} .dot.run{background:var(--yellow-deep)} .dot.wait{background:var(--grey)}
+.tag{font-family:var(--mono);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;padding:.2rem .5rem;border-radius:6px;background:var(--yellow-soft);color:var(--ink)}
+.tag.lock{background:#E8E6E0}
+.tag.red{background:#F8D7D4;color:var(--red)}
+.tag.ok{background:#DCEFDD;color:var(--ok)}
+.msg{color:var(--red);font-weight:600;min-height:1.4em;margin-top:.5rem}
+.syncline{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--grey);text-align:center;padding:1.2rem 0 .4rem}
+.syncline.busy{color:var(--warn)}
+.empty{color:var(--ink-soft);text-align:center;padding:1.6rem 0}
+
+/* day navigator */
+.daynav{display:flex;align-items:center;justify-content:space-between;margin:.2rem 0 1rem}
+.daynav button{width:44px;height:44px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);font-size:1.3rem}
+.daynav .d{text-align:center}
+.daynav .d b{display:block;font-family:var(--display);font-style:italic;font-weight:900;text-transform:uppercase;font-size:1.3rem;line-height:1}
+.daynav .d span{font-family:var(--mono);font-size:.74rem;color:var(--ink-soft);letter-spacing:.06em}
+
+/* sign in */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:1rem 0}
+.tiles button{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:1.1rem .6rem;font-family:var(--display);font-style:italic;font-weight:800;text-transform:uppercase;font-size:1.15rem;min-height:72px}
+.tiles button:active,.tiles button[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow)}
+.pin{display:flex;justify-content:center;gap:.7rem;margin:1rem 0}
+.pin i{width:16px;height:16px;border-radius:50%;border:2px solid var(--black);display:block}
+.pin i.on{background:var(--black)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;max-width:300px;margin:0 auto}
+.pad button{background:var(--card);border:1.5px solid var(--line);border-radius:14px;min-height:64px;font-family:var(--mono);font-size:1.5rem;font-weight:500}
+.pad button:active{background:var(--yellow)}
+.pad button.x{font-family:var(--body);font-size:1rem;font-weight:600}
+
+/* entries */
+.entry{display:flex;gap:.7rem;align-items:flex-start}
+.entry .t{font-family:var(--mono);font-size:.8rem;color:var(--ink-soft);white-space:nowrap}
+.entry .j{font-weight:600}
+.entry .h{font-family:var(--display);font-style:italic;font-weight:900;font-size:1.25rem;margin-left:auto;white-space:nowrap}
+.running{background:var(--black);color:#F2F0EA;border-color:var(--black)}
+.running .eyebrow{color:var(--grey)}
+.running .clock{font-family:var(--mono);font-size:3rem;font-weight:500;line-height:1;margin:.4rem 0;color:var(--yellow);font-variant-numeric:tabular-nums}
+.running .clock.paused{color:var(--grey)}
+.running .ctl{display:flex;gap:.6rem;margin-top:.8rem}
+.running .ctl .btn{flex:1}
+.thumbs{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem}
+.thumbs img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1.5px solid var(--line)}
+.thumbs .cloud{position:relative}
+.thumbs .cloud::after{content:"\2601";position:absolute;right:2px;bottom:0;font-size:.9rem;background:#fff;border-radius:6px;padding:0 2px}
+.flags{margin:.6rem 0}
+.flag{display:flex;gap:.5rem;align-items:center;font-size:.88rem;color:var(--warn);padding:.15rem 0}
+.flag::before{content:"!";font-family:var(--mono);font-weight:700;background:var(--yellow);color:var(--black);border-radius:6px;padding:0 .45rem}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th{font-family:var(--mono);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);font-weight:500;text-align:left;padding:.35rem .3rem;border-bottom:1.5px solid var(--line)}
+td{padding:.45rem .3rem;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.over td{color:var(--red);font-weight:600}
+tr.tot td{font-weight:600;border-top:2px solid var(--black)}
+
+/* site bar */
+.sitebar{position:fixed;left:0;right:0;bottom:0;background:var(--ok);color:#fff;padding:.8rem 16px calc(.8rem + env(safe-area-inset-bottom));font-weight:600;display:flex;align-items:center;gap:.6rem;z-index:15}
+.sitebar .mono{opacity:.9}
+.weekgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:.5rem 0}
+.weekgrid div{text-align:center;padding:.4rem 0;border-radius:8px;background:#FBFAF7;border:1px solid var(--line)}
+.weekgrid div small{display:block;font-family:var(--mono);font-size:.6rem;letter-spacing:.08em;color:var(--grey)}
+.weekgrid div b{font-family:var(--mono);font-weight:500;font-size:.85rem}
+.weekgrid div.we{background:#F0EFEA}
+.weekgrid div.miss b{color:var(--red)}
+.weekgrid div.ph{background:var(--yellow-soft)}
+.weekgrid div[role=button]{cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.modal .box{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:1rem 16px calc(1rem + env(safe-area-inset-bottom))}
+.modal .box h2{margin-top:.2rem}
+.list button.item{width:100%;text-align:left;padding:.8rem .6rem;border-bottom:1px solid var(--line);display:flex;gap:.6rem;align-items:baseline}
+.list button.item:active{background:var(--yellow-soft)}
+.list .num{font-family:var(--mono);color:var(--ink-soft);min-width:2.2em}
+.search{width:100%;background:#FBFAF7;border:1.5px solid var(--line);border-radius:12px;padding:.8rem .9rem;font-size:1rem;margin:.4rem 0}
+.check{display:flex;align-items:center;gap:.7rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
+.check input{width:22px;height:22px;accent-color:var(--black)}
+.check .state{margin-left:auto;font-family:var(--mono);font-size:.74rem;color:var(--ink-soft);text-align:right}
+.check .state.on{color:var(--ok)}
+
+/* daywork */
+.dwrow{display:block;width:100%;text-align:left}
+.dwrow .j{font-weight:600;margin:.2rem 0 .1rem}
+.dwkind{padding:.55rem 0;border-bottom:1px solid var(--line)}
+.dwkind:last-child{border-bottom:0}
+.dwline{display:flex;align-items:center;gap:.5rem;padding:.4rem 0;font-size:.95rem}
+.dwline[role=button]{cursor:pointer}
+.dwline b,.dwprice b{white-space:nowrap}
+.dwline .x{width:34px;height:34px;border-radius:8px;color:var(--red);font-size:1.35rem;flex:none}
+.dwactions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.8rem 0 .4rem}
+.dwactions .btn{white-space:normal;text-align:center;line-height:1.15}
+.dwwarn{border-color:var(--warn);background:#FFF7E6}
+.dwsig{display:block;max-width:100%;height:90px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;margin:.4rem 0}
+.dwsign{position:fixed;inset:0;background:#fff;z-index:70;overflow:auto}
+.dwsign .in{max-width:560px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+.dwpad{display:block;width:100%;height:220px;border:2px dashed var(--grey);border-radius:12px;background:#fff;touch-action:none;margin:.3rem 0}
+.dwprice{padding:.6rem 0;border-bottom:1px solid var(--line)}
+.dwprice:last-child{border-bottom:0}
+.dwprice input{width:6em;text-align:right;border:1.5px solid var(--line);border-radius:8px;padding:.35rem .5rem;font-family:var(--mono);font-size:16px;background:#FBFAF7}
+#dwprint{display:none}
+.pv{font-family:var(--body);color:#000;font-size:11pt;line-height:1.35}
+.pv p{margin:3pt 0}
+.pv .pvtop{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #000;padding-bottom:6pt;margin-bottom:8pt}
+.pv .brand{font-family:var(--display);font-style:italic;font-weight:900;font-size:24pt;line-height:1}
+.pv h3{font-size:10pt;margin:10pt 0 2pt;text-transform:uppercase;letter-spacing:.08em}
+.pv table{width:100%;border-collapse:collapse;margin:6pt 0}
+.pv th,.pv td{border:1px solid #000;padding:4pt 5pt;font-size:10pt;text-align:left;color:#000;font-family:var(--body);letter-spacing:0;text-transform:none}
+.pv .n{text-align:right}
+.pv .muted{color:#555}
+.pv table.pvblank td{height:20pt}
+.pv .pvfill{margin:7pt 0}
+.pv .pvsig{display:grid;grid-template-columns:3fr 2fr;gap:10pt;margin-top:12pt}
+.pv .box{border:1px solid #000;min-height:64pt;padding:3pt 5pt;font-size:9pt}
+.pv .box img{display:block;max-height:58pt;max-width:100%}
+.pv .pvnote{font-size:8.5pt;color:#333}
+@media print{
+  @page{size:A4;margin:14mm}
+  body.dwprinting{background:#fff;padding:0}
+  body.dwprinting > *:not(#dwprint){display:none!important}
+  body.dwprinting #dwprint{display:block}
+}
+</style>
+</head>
+<body>
+<header class="band">
+  <img src="icons/wordmark.png" alt="CIBS">
+  <span class="eyebrow" style="color:#F2F0EA;letter-spacing:.2em">Time</span>
+  <span class="who" id="who"></span>
+  <button class="menubtn hidden" id="menubtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</header>
+
+<main class="wrap" id="main">
+  <section id="s-signin">
+    <h1>Who are <em>you?</em></h1>
+    <div class="tiles" id="tiles"><div class="empty">Loading the crew</div></div>
+    <div id="pinbox" class="hidden">
+      <span class="lbl" id="pinlbl">PIN</span>
+      <div class="pin"><i></i><i></i><i></i><i></i></div>
+      <div class="pad">
+        <button>1</button><button>2</button><button>3</button>
+        <button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button>
+        <button class="x" data-k="back">Back</button><button>0</button><button class="x" data-k="del">Del</button>
+      </div>
+      <div class="msg" id="pinmsg"></div>
+    </div>
+  </section>
+  <section id="s-today" class="hidden"></section>
+  <section id="s-past" class="hidden"></section>
+  <section id="s-week" class="hidden"></section>
+  <section id="s-daywork" class="hidden"></section>
+  <section id="s-now" class="hidden"></section>
+  <section id="s-sv-week" class="hidden"></section>
+  <section id="s-jobs" class="hidden"></section>
+  <section id="s-workers" class="hidden"></section>
+  <div class="syncline hidden" id="syncline"></div>
+</main>
+<div id="overlay"></div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
+import * as R from './rules.js';
+import { createStore, idbDb, memoryDb, supabaseRemote } from './store.js';
+import { createDayworkStore, supabaseDayworkRemote } from './daywork_store.js';
+import { dayworkUi } from './daywork_ui.js';
+
+const SUPABASE_URL = 'https://bcvwiuhsyuuicvmcrvso.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_gkTO4XeLm2t7oDcBlrorFA_zZ5uO5Y-';   // publishable key: public by design, row security does the work
+const DEMO = new URLSearchParams(location.search).has('demo');            // ?demo=1: local fake backend (demo.js), nothing leaves the phone
+const sb = DEMO ? (await import('./demo.js')).demoClient() : createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nowIso = () => new Date().toISOString();
+const todayYmd = () => R.localDate(nowIso());
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayName = (ymd) => DAYS[new Date(ymd + 'T00:00:00Z').getUTCDay()];
+const dayLabel = (ymd) => { const d = new Date(ymd + 'T00:00:00Z'); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const hm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+
+window.app = { sb, R, store: null, me: null, jobs: [], holidays: new Set() };
+const app = window.app;
+
+// ---------------------------------------------------------------- router
+const SCREENS = {
+  today: { title: 'Today', render: () => renderToday() },
+  past: { title: 'Add past time', render: () => renderPast() },
+  week: { title: 'My week', render: () => renderWeek() },
+  daywork: { title: 'Daywork', render: () => dw.render() },
+  now: { title: 'Now', render: () => renderNow(), sup: true },
+  'sv-week': { title: 'Week', render: () => renderSvWeek(), sup: true },
+  jobs: { title: 'Jobs', render: () => renderJobs(), sup: true },
+  workers: { title: 'Workers', render: () => renderWorkers(), sup: true },
+};
+let current = 'today';
+function go(name) {
+  if (!app.me) name = 'signin';
+  current = name;
+  for (const s of $$('main > section')) s.classList.add('hidden');
+  $('#s-' + name).classList.remove('hidden');
+  if (name !== 'signin') { SCREENS[name].render(); location.hash = name; }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (SCREENS[h] && h !== current && (!SCREENS[h].sup || app.me?.role === 'supervisor')) go(h); });
+
+// ---------------------------------------------------------------- menu
+$('#menubtn').onclick = () => {
+  const items = Object.entries(SCREENS).filter(([, s]) => !s.sup || app.me.role === 'supervisor');
+  $('#overlay').innerHTML = `<div class="menu"><div class="sheet">
+    <h3>${esc(app.me.name)}</h3>
+    ${items.filter(([, s]) => !s.sup).map(([k, s]) => `<button data-go="${k}" class="${k === current ? 'cur' : ''}">${s.title}</button>`).join('')}
+    ${app.me.role === 'supervisor' ? '<span class="lbl">Supervisor</span>' + items.filter(([, s]) => s.sup).map(([k, s]) => `<button data-go="${k}" class="${k === current ? 'cur' : ''}">${s.title}</button>`).join('') : ''}
+    <div class="sp"></div>
+    <button data-act="sync">Sync now</button>
+    <button data-act="out" class="out">Sign out</button>
+  </div></div>`;
+  const m = $('.menu');
+  m.onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (e.target === m) { m.remove(); return; }
+    if (!b) return;
+    m.remove();
+    if (b.dataset.go === 'daywork') dw.home();                                 // the menu opens the report list
+    if (b.dataset.go) go(b.dataset.go);
+    if (b.dataset.act === 'sync') syncNow();
+    if (b.dataset.act === 'out') signOut();
+  };
+};
+
+// ---------------------------------------------------------------- sign in
+let pickedSlug = null, pin = '';
+async function loadTiles() {
+  const { data, error } = await sb.from('tt_worker_names').select('name,slug').order('name');
+  const box = $('#tiles');
+  let names = data;
+  if (error) names = JSON.parse(localStorage.getItem('tt_names') || 'null');
+  if (!names) { box.innerHTML = `<div class="empty">Cannot reach the server. Check the signal and reload.<br><span class="small muted">${esc(error.message)}</span></div>`; return; }
+  if (!error) localStorage.setItem('tt_names', JSON.stringify(names));
+  if (!names.length) { box.innerHTML = '<div class="empty">No crew yet. The supervisor adds workers first.</div>'; return; }
+  box.innerHTML = names.map(w => `<button data-slug="${esc(w.slug)}">${esc(w.name)}</button>`).join('') + (error ? '<div class="small muted" style="grid-column:1/-1">No signal: signing in needs it once.</div>' : '');
+  box.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    for (const x of $$('button', box)) x.setAttribute('aria-pressed', x === b);
+    pickedSlug = b.dataset.slug; pin = ''; drawPin(); $('#pinmsg').textContent = '';
+    $('#pinlbl').textContent = 'PIN for ' + b.textContent;
+    $('#pinbox').classList.remove('hidden'); $('#pinbox').scrollIntoView({ behavior: 'smooth' });
+  };
+}
+function drawPin() { $$('.pin i').forEach((i, k) => i.classList.toggle('on', k < pin.length)); }
+$('.pad').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b || !pickedSlug) return;
+  if (b.dataset.k === 'del') { pin = pin.slice(0, -1); drawPin(); return; }
+  if (b.dataset.k === 'back') { pickedSlug = null; pin = ''; $('#pinbox').classList.add('hidden'); $$('#tiles button').forEach(x => x.removeAttribute('aria-pressed')); return; }
+  if (pin.length >= 4) return;
+  pin += b.textContent; drawPin();
+  if (pin.length === 4) {
+    $('#pinmsg').textContent = '';
+    const { error } = await sb.auth.signInWithPassword({ email: R.authEmail(pickedSlug), password: R.authPassword(pickedSlug, pin) });
+    pin = ''; drawPin();
+    if (error) { $('#pinmsg').textContent = /invalid|credentials/i.test(error.message) ? 'Wrong PIN' : 'Cannot sign in: ' + error.message; return; }
+    await afterSignIn();
+  }
+};
+async function afterSignIn() {
+  const { data: { session } } = await sb.auth.getSession();
+  const user = session?.user;
+  if (!user) { go('signin'); loadTiles(); return; }
+  let me = null;
+  const { data, error } = await sb.from('tt_workers').select('*').eq('auth_user_id', user.id).maybeSingle();
+  if (data) { me = data; localStorage.setItem('tt_me', JSON.stringify(me)); }
+  else if (error) { const cached = JSON.parse(localStorage.getItem('tt_me') || 'null'); if (cached && cached.auth_user_id === user.id) me = cached; }   // no signal: carry on with the cached record
+  if (!me) { $('#pinmsg').textContent = error ? 'No signal and nothing cached on this phone yet. Try again with signal.' : 'Signed in but no worker record. Ask Iro.'; if (!error) await sb.auth.signOut(); go('signin'); loadTiles(); return; }
+  app.me = me;
+  app.store = createStore({ db: DEMO ? memoryDb() : idbDb('cibs-time-' + me.id), remote: supabaseRemote(sb), workerId: me.id, all: me.role === 'supervisor' });
+  app.store.onChange(() => { updateSyncLine(); if (SCREENS[current]) SCREENS[current].render(); });
+  app.dw = createDayworkStore({ db: DEMO ? memoryDb() : idbDb('cibs-daywork-' + me.id), remote: supabaseDayworkRemote(sb), workerId: me.id, supervisor: me.role === 'supervisor' });
+  app.dw.onChange(() => { updateSyncLine(); if (current === 'daywork') dw.render(); });
+  $('#who').textContent = me.name.split(' ')[0];
+  $('#menubtn').classList.remove('hidden'); $('#syncline').classList.remove('hidden');
+  await loadRefs();
+  const h = location.hash.slice(1);
+  go(SCREENS[h] && (!SCREENS[h].sup || me.role === 'supervisor') ? h : 'today');
+  syncNow();
+}
+async function signOut() {
+  await sb.auth.signOut(); app.me = null; app.store = null; app.dw = null; app.allJobs = null; dw.reset();
+  $('#who').textContent = ''; $('#menubtn').classList.add('hidden'); $('#syncline').classList.add('hidden');
+  location.hash = ''; go('signin'); loadTiles();
+}
+async function loadRefs() {
+  const [{ data: jobs }, { data: hol }] = await Promise.all([sb.from('tt_jobs_pick').select('*'), sb.from('tt_public_holidays').select('date')]);
+  if (jobs) { app.jobs = jobs; localStorage.setItem('tt_jobs', JSON.stringify(jobs)); } else app.jobs = JSON.parse(localStorage.getItem('tt_jobs') || '[]');
+  if (app.me.role === 'supervisor') { const { data: every } = await sb.from('tt_jobs').select('*'); if (every) app.allJobs = every; }
+  if (hol) { app.holidays = new Set(hol.map(h => h.date)); localStorage.setItem('tt_hol', JSON.stringify([...app.holidays])); } else app.holidays = new Set(JSON.parse(localStorage.getItem('tt_hol') || '[]'));
+  await loadWeeks();
+}
+// week status per worker: app.weeks[worker_id][week_start] = 'open' | 'approved'
+async function loadWeeks() {
+  let q = sb.from('tt_weeks').select('*'); if (app.me.role !== 'supervisor') q = q.eq('worker_id', app.me.id);
+  const { data } = await q; if (!data) return;
+  app.weeks = {}; for (const w of data) (app.weeks[w.worker_id] ||= {})[w.week_start] = w;
+}
+const weekApproved = (workerId, ymd) => app.weeks?.[workerId]?.[R.weekStart(ymd)]?.status === 'approved';
+const entryLocked = (e) => app.me.role !== 'supervisor' && weekApproved(e.worker_id, R.localDate(e.started_at));
+const jobById = (id) => app.jobs.find(j => j.id === id);
+const jobLabel = (id) => { const j = jobById(id) || (app.allJobs || []).find(x => x.id === id); return j ? `${j.number} ${j.name}` : 'Closed job'; };
+
+// ---------------------------------------------------------------- sync
+// one sync at a time; a call while one runs waits for it and then syncs once more (at most one waiting), so a caller that
+// awaits syncNow() knows its own changes went up. Resolves to { offline } (true when the server could not be reached).
+let syncing = null, syncQueued = null;
+function syncNow() {
+  if (!app.store) return Promise.resolve({ offline: true });
+  if (!syncing) { syncing = doSync().finally(() => { syncing = null; }); return syncing; }
+  syncQueued ||= syncing.then(() => { syncQueued = null; return syncNow(); });
+  return syncQueued;
+}
+async function doSync() {
+  updateSyncLine('Syncing'); let offline = true;
+  try {
+    const store = app.store, dws = app.dw;
+    const r = await store.sync(); offline = r.offline;
+    if (r.rejected.length) toast('Week approved, ask Iro: ' + r.rejected.length + ' change' + (r.rejected.length > 1 ? 's' : '') + ' not saved');
+    if (r.failed.length) toast(r.failed.length + ' entr' + (r.failed.length > 1 ? 'ies' : 'y') + ' refused by the server, see the sync line');
+    if (dws) {
+      const d = await dws.sync(); offline = offline || d.offline;
+      if (d.rejected.length) toast(d.rejected.length + ' daywork change' + (d.rejected.length > 1 ? 's' : '') + ' not saved: the report was signed or changed on the server');
+      if (d.failed.length) toast(d.failed.length + ' daywork report' + (d.failed.length > 1 ? 's' : '') + ' refused by the server, see Daywork');
+      for (const x of (d.renumbered || []).filter(x => x.signed)) toast('Daywork ' + x.from + ' was already taken: the signed report is now ' + x.to);   // a draft is renumbered silently
+    }
+    if (!r.offline && app.store) { await loadRefs(); if (SCREENS[current]) SCREENS[current].render(); }
+  } catch (e) { console.warn('sync', e); }
+  updateSyncLine(); return { offline };
+}
+async function updateSyncLine(text) {
+  const el = $('#syncline'); if (!app.store) return;
+  if (text) { el.textContent = text; el.classList.add('busy'); return; }
+  const n = await app.store.pending() + (app.dw ? await app.dw.pending() : 0), f = (await app.store.failed()).length + (app.dw ? (await app.dw.failed()).length : 0);
+  el.textContent = (n ? `${n} ${n === 1 ? 'entry' : 'entries'} waiting to sync` : (navigator.onLine ? 'Synced' : 'Offline, will sync later')) + (f ? `. ${f} refused by the server, ask Iro` : '');
+  el.classList.toggle('busy', n > 0);
+}
+window.addEventListener('online', syncNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'card'; t.style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;z-index:60;background:var(--black);color:#fff;border-color:var(--black)';
+  t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
+}
+
+// ---------------------------------------------------------------- screens (filled in by later tasks)
+// ---------------------------------------------------------------- modal, pickers
+function modal(html) {
+  closeModal();
+  const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="box">${html}</div>`;
+  m.addEventListener('click', (e) => { if (e.target === m) closeModal(); });
+  $('#overlay').appendChild(m); return m;
+}
+function closeModal() { $$('.modal').forEach(m => m.remove()); }
+function pickJob(onPick) {
+  const m = modal(`<h2>Which job?</h2><input class="search" placeholder="Search job number or name" inputmode="search"><div class="list"></div>`);
+  const list = $('.list', m), inp = $('.search', m);
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase();
+    const js = app.jobs.filter(j => !q || String(j.number).includes(q) || j.name.toLowerCase().includes(q));
+    list.innerHTML = js.map(j => `<button class="item" data-id="${j.id}"><span class="num">${j.number}</span><span>${esc(j.name)}</span></button>`).join('') || '<div class="empty">No job matches</div>';
+  };
+  inp.oninput = draw; draw(); setTimeout(() => inp.focus(), 50);
+  list.onclick = (e) => { const b = e.target.closest('button'); if (b) { closeModal(); onPick(jobById(b.dataset.id)); } };
+}
+function pickStage(job, onPick) {
+  const m = modal(`<span class="lbl">${esc(job.number + ' ' + job.name)}</span><h2>Which stage?</h2><div class="chips">${R.STAGES.map(s => `<button data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>`);
+  $('.chips', m).onclick = (e) => { const b = e.target.closest('button'); if (b) { closeModal(); onPick(b.dataset.s); } };
+}
+const isoAt = (ymd, hhmm) => new Date(Date.parse(`${ymd}T${hhmm}:00-10:00`)).toISOString();
+
+// ---------------------------------------------------------------- Today
+let shownDay = null, tick = null;
+async function renderToday() {
+  shownDay ||= todayYmd();
+  const me = app.me, day = shownDay;
+  const running = (await app.store.running()).filter(e => e.worker_id === me.id)[0] || null;
+  if (running && Date.parse(nowIso()) - Date.parse(running.started_at) >= 16 * 3600000) {   // forgotten timer: stop at 16 h, flagged
+    const stopped = R.stopEntry(running, new Date(Date.parse(running.started_at) + 16 * 3600000).toISOString());
+    await app.store.put({ ...stopped, note: ('Timer left running, auto-stopped at 16 h. ' + (stopped.note || '')).trim() }); return;
+  }
+  const dayEntries = R.applyBreaks(await app.store.list(day, day)).filter(e => e.worker_id === me.id);
+  const closed = dayEntries.filter(e => e.ended_at);
+  const workedMin = closed.reduce((s, e) => s + R.entryMinutes(e) - e.break_min, 0), breakMin = closed.reduce((s, e) => s + e.break_min, 0);
+  const fl = R.flags(dayEntries, R.weekStart(day), app.holidays, nowIso()).filter(f => f.date === day && f.type !== 'missing_day');
+  const locked = weekApproved(me.id, day) && me.role !== 'supervisor';
+  const photosByEntry = await photosFor(dayEntries);
+  $('#s-today').innerHTML = `
+    <div class="daynav"><button data-d="-1" aria-label="Previous day">&lsaquo;</button><div class="d"><b>${dayName(day)}</b><span>${dayLabel(day)}</span>${day === todayYmd() ? '' : '<span class="tag" style="margin-left:.4rem">Not today</span>'}</div><button data-d="1" aria-label="Next day">&rsaquo;</button></div>
+    ${running ? `<div class="card running" id="runcard">
+        <span class="eyebrow">On the job since ${R.localTime(running.started_at)}${R.localDate(running.started_at) !== day ? ' (' + dayLabel(R.localDate(running.started_at)) + ')' : ''}</span>
+        <div style="font-family:var(--display);font-style:italic;font-weight:900;text-transform:uppercase;font-size:1.3rem;line-height:1.1;margin-top:.3rem">${esc(jobLabel(running.job_id))}</div>
+        <div class="mono small" style="color:var(--grey)">${esc(running.stage)}</div>
+        <div class="clock ${R.isPaused(running) ? 'paused' : ''}" id="clock">${R.elapsedText(running, nowIso())}</div>
+        <div class="mono small" id="pausedline" style="color:var(--grey)">${R.isPaused(running) ? 'Paused ' : 'paused '}${R.pausedText(running, nowIso())}</div>
+        <div class="ctl">${R.isPaused(running) ? '<button class="btn" data-act="resume">Resume</button>' : '<button class="btn ghost" data-act="pause" style="color:#F2F0EA;background:var(--black-soft);border-color:#333">Pause</button>'}<button class="btn red" data-act="stop">Stop</button></div>
+      </div>`
+      : locked ? '<div class="card"><span class="tag lock">Week approved</span><p class="small muted" style="margin-top:.4rem">This week is locked. Ask Iro to change anything.</p></div>'
+      : `<button class="btn big" id="startbtn">Start</button>`}
+    <h2>${day === todayYmd() ? 'Today' : dayName(day)}</h2>
+    <div id="entries">${dayEntries.length ? dayEntries.map(e => entryCard(e, photosByEntry[e.id] || [])).join('') : '<div class="empty">Nothing logged yet</div>'}</div>
+    ${closed.length ? `<div class="card"><div class="row"><span class="lbl">Day total</span><span class="sp"></span><b class="mono">${hm(workedMin / 60)}</b></div>${breakMin ? `<div class="row small muted"><span>Break deducted</span><span class="sp"></span><span class="mono">${hm(breakMin / 60)}</span></div>` : ''}</div>` : ''}
+    ${fl.length ? `<div class="flags">${fl.map(f => `<div class="flag">${flagText(f)}</div>`).join('')}</div>` : ''}
+    ${locked ? '' : '<button class="btn ghost" style="width:100%" data-go="past">Add past time</button>'}`;
+  const sec = $('#s-today');
+  $$('.daynav button', sec).forEach(b => b.onclick = () => { shownDay = R.addDays(shownDay, +b.dataset.d); renderToday(); });
+  $('[data-go=past]', sec) && ($('[data-go=past]', sec).onclick = () => go('past'));
+  const sb_ = $('#startbtn', sec);
+  if (sb_) sb_.onclick = () => pickJob(job => pickStage(job, async stage => { await app.store.put(R.startEntry(me.id, job.id, stage, nowIso())); syncNow(); }));
+  const rc = $('#runcard', sec);
+  if (rc) rc.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const cur = await app.store.get(running.id); if (!cur) return;
+    if (b.dataset.act === 'pause') await app.store.put(R.pauseEntry(cur, nowIso()));
+    if (b.dataset.act === 'resume') await app.store.put(R.resumeEntry(cur, nowIso()));
+    if (b.dataset.act === 'stop') await app.store.put(R.stopEntry(cur, nowIso()));
+    syncNow();
+  };
+  clearInterval(tick);
+  if (running) tick = setInterval(() => { const c = $('#clock'); if (!c) return clearInterval(tick); c.textContent = R.elapsedText(running, nowIso()); $('#pausedline').textContent = (R.isPaused(running) ? 'Paused ' : 'paused ') + R.pausedText(running, nowIso()); }, 1000);
+  $('#entries', sec).onclick = (e) => {
+    const b = e.target.closest('button'), card = e.target.closest('[data-id]'); if (!card) return;
+    const entry = dayEntries.find(x => x.id === card.dataset.id);
+    if (b?.dataset.act === 'photo') return takePhoto(entry);
+    if (b?.dataset.act === 'del') return deleteEntry(entry);
+    if (!b) editEntry(entry);
+  };
+}
+async function photosFor(entries) {
+  const out = {}; const ids = entries.map(e => e.id); if (!ids.length) return out;
+  for (const e of entries) out[e.id] = await app.store.photos(e.id);
+  const { data } = await sb.from('tt_entry_photos').select('id, entry_id, path').in('entry_id', ids);
+  for (const row of data || []) {
+    if ((out[row.entry_id] || []).some(p => p.id === row.id)) continue;
+    const { data: s } = await sb.storage.from('tt-photos').createSignedUrl(row.path, 3600);
+    if (s?.signedUrl) (out[row.entry_id] ||= []).push({ id: row.id, url: s.signedUrl, uploaded: true });
+  }
+  return out;
+}
+function flagText(f) {
+  return { weekend: 'Weekend entry', public_holiday: 'Public holiday, paid double', over_12h: 'Over 12 hours in one day', midnight: 'Entry runs past midnight, split it', running_16h: 'Timer was left running, stopped at 16 h', overlap: 'Two entries overlap, fix the times', missing_day: 'No entry on ' + dayName(f.date) + ' ' + dayLabel(f.date) }[f.type] || f.type;
+}
+function entryCard(e, photos = []) {
+  const lock = entryLocked(e), run = !e.ended_at;
+  return `<div class="card" data-id="${e.id}" role="button">
+    <div class="entry"><span class="dot ${run ? 'run' : (e._pending ? 'wait' : 'ok')}" style="margin-top:.45rem"></span>
+      <div><div class="j">${esc(jobLabel(e.job_id))}</div><div class="small muted">${esc(e.stage)}${e.source === 'manual' ? ' <span class="tag">entered</span>' : ''}${e.source === 'group' ? ' <span class="tag">by Iro</span>' : ''}${lock ? ' <span class="tag lock">locked</span>' : ''}</div>
+        <div class="t">${R.localTime(e.started_at)} to ${run ? 'now' : R.localTime(e.ended_at)}${e.paused_min ? `, paused ${e.paused_min} min` : ''}${e.break_min ? `, break ${e.break_min} min` : ''}</div>
+        ${e.note ? `<div class="small">${esc(e.note)}</div>` : ''}</div>
+      <div class="h">${run ? '' : hm((R.entryMinutes(e) - e.break_min) / 60)}</div></div>
+    ${photos.length ? `<div class="thumbs">${photos.map(p => `<span class="${p.uploaded ? '' : 'cloud'}"><img src="${p.url || (p.blob ? URL.createObjectURL(p.blob) : '')}" alt="photo"></span>`).join('')}</div>` : ''}
+    ${lock || run ? '' : `<div class="row" style="margin-top:.6rem"><button class="btn ghost sm" data-act="photo">Photo</button><span class="sp"></span><button class="btn ghost sm" data-act="del" style="color:var(--red)">Delete</button></div>`}
+  </div>`;
+}
+function editEntry(e) {
+  const day = R.localDate(e.started_at), lock = entryLocked(e);
+  const m = modal(`<h2>${lock ? 'Entry (locked)' : 'Edit entry'}</h2><span class="lbl">${dayName(day)} ${dayLabel(day)}</span>
+    <label class="field"><span class="lbl">Job</span><select name="job" ${lock ? 'disabled' : ''}>${app.jobs.map(j => `<option value="${j.id}" ${j.id === e.job_id ? 'selected' : ''}>${j.number} ${esc(j.name)}</option>`).join('')}${jobById(e.job_id) ? '' : `<option value="${e.job_id}" selected>Closed job</option>`}</select></label>
+    <label class="field"><span class="lbl">Stage</span><select name="stage" ${lock ? 'disabled' : ''}>${R.STAGES.map(s => `<option ${s === e.stage ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <div class="row"><label class="field" style="flex:1"><span class="lbl">From</span><input type="time" name="from" value="${R.localTime(e.started_at)}" ${lock ? 'disabled' : ''}></label>
+    <label class="field" style="flex:1"><span class="lbl">To</span><input type="time" name="to" value="${e.ended_at ? R.localTime(e.ended_at) : ''}" ${lock || !e.ended_at ? 'disabled' : ''}></label>
+    <label class="field" style="width:6.5em"><span class="lbl">Paused min</span><input type="number" name="paused" min="0" step="5" value="${e.paused_min || 0}" ${lock ? 'disabled' : ''}></label></div>
+    <label class="field"><span class="lbl">Note</span><input name="note" value="${esc(e.note || '')}" ${lock ? 'disabled' : ''}></label>
+    <div class="msg" id="editmsg"></div>
+    <div class="row">${lock ? '' : '<button class="btn" data-act="save">Save</button>'}<button class="btn ghost" data-act="close">Close</button></div>`);
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'close') return closeModal();
+    const f = Object.fromEntries(['job', 'stage', 'from', 'to', 'paused', 'note'].map(n => [n, $(`[name=${n}]`, m).value]));
+    if (!f.from || (e.ended_at && !f.to)) { $('#editmsg').textContent = 'Enter the times'; return; }
+    const started_at = isoAt(day, f.from), ended_at = e.ended_at ? isoAt(R.localDate(e.ended_at), f.to) : null;
+    if (ended_at && ended_at <= started_at) { $('#editmsg').textContent = 'To must be after From'; return; }
+    await app.store.put({ ...e, job_id: f.job, stage: f.stage, started_at, ended_at, paused_min: +f.paused || 0, note: f.note.trim() });
+    closeModal(); syncNow();
+  };
+}
+async function deleteEntry(e) {
+  const m = modal(`<h2>Delete this entry?</h2><p class="small muted">${esc(jobLabel(e.job_id))}, ${R.localTime(e.started_at)} to ${e.ended_at ? R.localTime(e.ended_at) : 'now'}</p><div class="row" style="margin-top:1rem"><button class="btn red" data-act="yes">Delete</button><button class="btn ghost" data-act="no">Keep</button></div>`);
+  m.onclick = async (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.act === 'yes') { await app.store.put({ ...e, deleted: true }); syncNow(); } closeModal(); };
+}
+// ---------------------------------------------------------------- Add past time
+let pastJob = null;
+function renderPast() {
+  const me = app.me, day = shownDay || todayYmd();
+  $('#s-past').innerHTML = `<h1>Add past <em>time</em></h1>
+    <p class="small muted">For a day you forgot to log. Pick the job, then either from and to, or the hours.</p>
+    <div class="card">
+      <span class="lbl">Job</span>
+      <button class="btn ghost" id="pjob" style="width:100%;justify-content:flex-start;margin:.3rem 0 .4rem">${pastJob ? esc(pastJob.number + ' ' + pastJob.name) : 'Pick a job'}</button>
+      <span class="lbl">Stage</span>
+      <div class="chips" id="pstage">${R.STAGES.map(s => `<button data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+      <label class="field"><span class="lbl">Date</span><input type="date" name="date" value="${day}" max="${todayYmd()}"></label>
+      <div class="row"><label class="field" style="flex:1"><span class="lbl">From</span><input type="time" name="from"></label><label class="field" style="flex:1"><span class="lbl">To</span><input type="time" name="to"></label></div>
+      <div class="row"><span class="lbl" style="flex:none">or</span><label class="field" style="flex:1"><span class="lbl">Hours</span><input type="number" name="hours" step="0.25" min="0" max="16" placeholder="8"></label></div>
+      <label class="field"><span class="lbl">Note (optional)</span><input name="note" placeholder="What was done"></label>
+      <div class="msg" id="pastmsg"></div>
+      <button class="btn" id="pastsave" style="width:100%">Save entry</button>
+    </div>`;
+  const sec = $('#s-past'); let stage = null;
+  $('#pjob', sec).onclick = () => pickJob(j => { pastJob = j; renderPast(); });
+  $('#pstage', sec).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; stage = b.dataset.s; $$('#pstage button', sec).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  $('#pastsave', sec).onclick = async () => {
+    const v = (n) => $(`[name=${n}]`, sec).value, msg = $('#pastmsg', sec);
+    if (!pastJob) return msg.textContent = 'Pick a job';
+    if (!stage) return msg.textContent = 'Pick a stage';
+    if (!v('date')) return msg.textContent = 'Pick the date';
+    if (weekApproved(me.id, v('date')) && me.role !== 'supervisor') return msg.textContent = 'That week is approved, ask Iro';
+    if (!(v('from') && v('to')) && !(+v('hours') > 0)) return msg.textContent = 'Enter from and to, or the hours';
+    if (v('from') && v('to') && v('to') <= v('from')) return msg.textContent = 'To must be after From';
+    await app.store.put(R.manualEntry({ workerId: me.id, jobId: pastJob.id, stage, date: v('date'), from: v('from'), to: v('to'), hours: v('hours'), note: v('note').trim() }));
+    shownDay = v('date'); pastJob = null; syncNow(); go('today');
+  };
+}
+// ---------------------------------------------------------------- photos
+function takePhoto(e) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const blob = await shrinkImage(f, 1600);
+    await app.store.putPhoto(e, blob); syncNow();
+  };
+  inp.click();
+}
+function shrinkImage(file, max) {
+  return new Promise((res) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => res(b || file), 'image/jpeg', 0.8);
+    };
+    img.onerror = () => res(file);
+    img.src = url;
+  });
+}
+// ---------------------------------------------------------------- My week
+let shownWeek = null;
+function weekGrid(days, totals, fl, holidays, onDay) {
+  const miss = new Set(fl.filter(f => f.type === 'missing_day').map(f => f.date));
+  return `<div class="weekgrid">${days.map(d => `<div class="${R.isWeekend(d) ? 'we' : ''} ${holidays.has(d) ? 'ph' : ''} ${miss.has(d) ? 'miss' : ''}" ${onDay ? `role="button" data-day="${d}"` : ''}><small>${dayName(d)} ${d.slice(8)}</small><b>${totals.days[d] ? hm(totals.days[d]) : (miss.has(d) ? '!' : '-')}</b></div>`).join('')}</div>`;
+}
+function totalsTable(t) {
+  return `<table><tr><td>Worked</td><td class="n">${hm(t.worked)}</td></tr>
+    <tr><td>Ordinary (up to 40 h)</td><td class="n">${hm(t.ordinary)}</td></tr>
+    <tr><td>Overtime (over 40 h, paid x1.5)</td><td class="n">${t.overtime ? hm(t.overtime) : '-'}</td></tr>
+    <tr><td>Public holiday (paid x2)</td><td class="n">${t.public_holiday ? hm(t.public_holiday) : '-'}</td></tr></table>`;
+}
+async function renderWeek() {
+  shownWeek ||= R.weekStart(todayYmd());
+  const me = app.me, ws = shownWeek, days = R.weekDays(ws), we = days[6];
+  const entries = (await app.store.list(ws, we)).filter(e => e.worker_id === me.id);
+  const t = R.weekTotals(entries, ws, app.holidays), fl = R.flags(entries, ws, app.holidays, nowIso());
+  const wk = app.weeks?.[me.id]?.[ws];
+  const jobRows = Object.entries(t.jobs).sort((a, b) => b[1] - a[1]);
+  $('#s-week').innerHTML = `
+    <div class="daynav"><button data-d="-7" aria-label="Previous week">&lsaquo;</button><div class="d"><b>Week</b><span>${dayLabel(ws)} to ${dayLabel(we)}</span></div><button data-d="7" aria-label="Next week">&rsaquo;</button></div>
+    ${wk?.status === 'approved' ? `<div class="card" style="border-color:var(--ok)"><span class="tag ok">Approved</span> <span class="small muted">by Iro${wk.approved_at ? ', ' + dayLabel(R.localDate(wk.approved_at)) : ''}. Locked.</span></div>` : ''}
+    ${weekGrid(days, t, fl, app.holidays, true)}
+    <div class="card">${totalsTable(t)}</div>
+    <h2>By job</h2>
+    <div class="card">${jobRows.length ? `<table>${jobRows.map(([j, h]) => `<tr><td>${esc(jobLabel(j))}</td><td class="n">${hm(h)}</td></tr>`).join('')}</table>` : '<div class="empty">Nothing logged this week</div>'}</div>
+    ${fl.filter(f => f.type !== 'missing_day').length ? `<div class="flags">${fl.filter(f => f.type !== 'missing_day').map(f => `<div class="flag">${dayName(f.date)} ${f.date.slice(8)}: ${flagText(f)}</div>`).join('')}</div>` : ''}`;
+  const sec = $('#s-week');
+  $$('.daynav button', sec).forEach(b => b.onclick = () => { shownWeek = R.addDays(shownWeek, +b.dataset.d); renderWeek(); });
+  $('.weekgrid', sec).onclick = (e) => { const d = e.target.closest('[data-day]'); if (d) { shownDay = d.dataset.day; go('today'); } };
+}
+// ---------------------------------------------------------------- Supervisor: Now
+async function loadWorkers() {
+  const { data } = await sb.from('tt_workers').select('*').order('name');
+  if (data) { app.workers = data; localStorage.setItem('tt_workers', JSON.stringify(data)); } else app.workers ||= JSON.parse(localStorage.getItem('tt_workers') || '[]');
+  return app.workers;
+}
+const workerById = (id) => (app.workers || []).find(w => w.id === id);
+const workerName = (id) => workerById(id)?.name || 'Worker';
+let nowTicked = new Set();
+async function renderNow() {
+  const workers = (await loadWorkers()).filter(w => w.active);
+  const running = await app.store.running();
+  const byWorker = Object.fromEntries(running.map(e => [e.worker_id, e]));
+  const bar = R.siteBar(running, nowIso());
+  const state = (w) => { const e = byWorker[w.id]; if (!e) return '<span class="state">Off</span>'; return `<span class="state on">${R.isPaused(e) ? 'Paused on ' : 'On '}${esc(jobLabel(e.job_id))}<br>${esc(e.stage)}, since ${R.localTime(e.started_at)}</span>`; };
+  $('#s-now').innerHTML = `<h1>Who is <em>on</em></h1>
+    <div class="card" style="padding:.3rem 1rem">${workers.map(w => `<label class="check"><input type="checkbox" value="${w.id}" ${nowTicked.has(w.id) ? 'checked' : ''}><span><b>${esc(w.name)}</b> <span class="small muted">${w.trade}</span></span>${state(w)}</label>`).join('')}</div>
+    <div class="row" style="margin:.8rem 0"><button class="btn" id="startsel" style="flex:1">Start selected</button><button class="btn red" id="stopsel" style="flex:1">Stop selected</button></div>
+    <div class="row small muted"><button class="btn ghost sm" id="tickall">Tick all</button><button class="btn ghost sm" id="tickrun">Tick who is on</button><button class="btn ghost sm" id="ticknone">Clear</button></div>
+    <p class="small muted" style="margin-top:.8rem">Start creates a running entry for each ticked worker who is off, tagged "by ${esc(app.me.name.split(' ')[0])}". Stop closes the ticked workers' running entries. Workers can still fix their own entries afterwards.</p>
+    ${bar ? `<div style="height:70px"></div><div class="sitebar"><span class="dot" style="background:#fff"></span>${bar.count} on site since <span class="mono">${bar.since}</span></div>` : ''}`;
+  const sec = $('#s-now');
+  const ticked = () => $$('input[type=checkbox]:checked', sec).map(i => i.value);
+  sec.onchange = () => { nowTicked = new Set(ticked()); };
+  $('#tickall', sec).onclick = () => { $$('input[type=checkbox]', sec).forEach(i => i.checked = true); nowTicked = new Set(ticked()); };
+  $('#tickrun', sec).onclick = () => { $$('input[type=checkbox]', sec).forEach(i => i.checked = !!byWorker[i.value]); nowTicked = new Set(ticked()); };
+  $('#ticknone', sec).onclick = () => { $$('input[type=checkbox]', sec).forEach(i => i.checked = false); nowTicked.clear(); };
+  $('#startsel', sec).onclick = () => {
+    const ids = ticked().filter(id => !byWorker[id]); if (!ids.length) return toast('Tick workers who are off first');
+    pickJob(job => pickStage(job, async stage => { const t = nowIso(); for (const id of ids) await app.store.put(R.startEntry(id, job.id, stage, t, 'group', app.me.id)); nowTicked.clear(); syncNow(); }));
+  };
+  $('#stopsel', sec).onclick = async () => {
+    const ids = ticked().filter(id => byWorker[id]); if (!ids.length) return toast('Tick workers who are on first');
+    const t = nowIso(); for (const id of ids) { const cur = await app.store.get(byWorker[id].id); if (cur && !cur.ended_at) await app.store.put(R.stopEntry(cur, t)); }
+    nowTicked.clear(); syncNow();
+  };
+}
+// ---------------------------------------------------------------- Supervisor: Week, approve, export
+let svWeek = null;
+function download(name, text) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+async function setWeekStatus(workerId, ws, status) {
+  const row = { worker_id: workerId, week_start: ws, status, approved_at: status === 'approved' ? nowIso() : null, approved_by: status === 'approved' ? app.me.id : null };
+  const { error } = await sb.from('tt_weeks').upsert(row);
+  if (error) return toast('Could not save: ' + error.message);
+  (app.weeks[workerId] ||= {})[ws] = row; renderSvWeek();
+}
+async function renderSvWeek() {
+  svWeek ||= R.weekStart(todayYmd());
+  const ws = svWeek, days = R.weekDays(ws), we = days[6];
+  const all = await app.store.list(ws, we);
+  const withHours = new Set(all.map(e => e.worker_id));
+  const workers = (await loadWorkers()).filter(w => w.active || withHours.has(w.id));
+  const cards = workers.map(w => {
+    const es = all.filter(e => e.worker_id === w.id);
+    const t = R.weekTotals(es, ws, app.holidays), fl = R.flags(es, ws, app.holidays, nowIso()), wk = app.weeks?.[w.id]?.[ws];
+    const warn = fl.map(f => `<div class="flag">${dayName(f.date)} ${f.date.slice(8)}: ${flagText(f)}</div>`).join('');
+    return `<div class="card" data-w="${w.id}">
+      <div class="row"><b>${esc(w.name)}</b><span class="small muted">${w.trade}</span><span class="sp"></span>${wk?.status === 'approved' ? '<span class="tag ok">Approved</span>' : (es.length ? '<span class="tag">Open</span>' : '<span class="tag lock">No hours</span>')}</div>
+      ${weekGrid(days, t, fl, app.holidays, true)}
+      <div class="row small"><span>Worked <b class="mono">${hm(t.worked)}</b></span><span>Ordinary <b class="mono">${hm(t.ordinary)}</b></span><span>OT <b class="mono">${hm(t.overtime)}</b></span><span>PH <b class="mono">${hm(t.public_holiday)}</b></span></div>
+      ${warn ? `<div class="flags">${warn}</div>` : ''}
+      <div class="row" style="margin-top:.6rem">${wk?.status === 'approved' ? `<button class="btn ghost sm" data-act="unlock">Unlock</button>` : `<button class="btn sm" data-act="approve" ${es.length ? '' : 'disabled'}>Approve</button>`}</div>
+    </div>`;
+  }).join('');
+  $('#s-sv-week').innerHTML = `
+    <div class="daynav"><button data-d="-7" aria-label="Previous week">&lsaquo;</button><div class="d"><b>Week</b><span>${dayLabel(ws)} to ${dayLabel(we)}</span></div><button data-d="7" aria-label="Next week">&rsaquo;</button></div>
+    <div class="row" style="margin:.4rem 0 .8rem"><button class="btn sm" id="exportwk">Export week (2 CSV)</button><button class="btn ghost sm" id="holidays">Public holidays</button></div>
+    ${cards || '<div class="empty">No active workers</div>'}`;
+  const sec = $('#s-sv-week');
+  $$('.daynav button', sec).forEach(b => b.onclick = () => { svWeek = R.addDays(svWeek, +b.dataset.d); renderSvWeek(); });
+  sec.onclick = async (e) => {
+    const b = e.target.closest('button'), card = e.target.closest('[data-w]'), dayEl = e.target.closest('[data-day]');
+    if (dayEl && card) return dayEntriesModal(card.dataset.w, dayEl.dataset.day);
+    if (!b) return;
+    if (b.id === 'exportwk') {
+      const tag = ws;
+      download(`cibs-time-week-${tag}-payroll.csv`, R.payrollCsv(R.payrollRows(workers, all, ws, app.holidays, app.weeks || {})));
+      const { data: everyJob } = await sb.from('tt_jobs').select('id, number, name');
+      download(`cibs-time-week-${tag}-jobs.csv`, R.jobsCsv(R.jobRows(workers, everyJob || app.jobs.concat(app.allJobs || []), all, ws)));
+      return;
+    }
+    if (b.id === 'holidays') return holidaysModal();
+    if (b.dataset.act === 'approve') {
+      if (all.some(e => e.worker_id === card.dataset.w && !e.ended_at)) return toast('A timer is still running for ' + workerName(card.dataset.w) + '. Stop it first.');
+      return setWeekStatus(card.dataset.w, ws, 'approved');
+    }
+    if (b.dataset.act === 'unlock') return setWeekStatus(card.dataset.w, ws, 'open');
+  };
+}
+async function dayEntriesModal(workerId, day) {
+  const es = R.applyBreaks(await app.store.list(day, day)).filter(e => e.worker_id === workerId);
+  const ph = await photosFor(es);
+  const m = modal(`<h2>${esc(workerName(workerId))}, ${dayName(day)} ${dayLabel(day)}</h2>
+    <div id="dayentries">${es.length ? es.map(e => entryCard(e, ph[e.id] || [])).join('') : '<div class="empty">No entry this day</div>'}</div>
+    <div class="row"><button class="btn ghost" data-act="add">Add entry</button><button class="btn ghost" data-act="close">Close</button></div>`);
+  m.onclick = (ev) => {
+    const b = ev.target.closest('button'), card = ev.target.closest('[data-id]');
+    if (b?.dataset.act === 'close') return closeModal();
+    if (b?.dataset.act === 'add') { closeModal(); return addForWorker(workerId, day); }
+    if (card) { const e = es.find(x => x.id === card.dataset.id); if (b?.dataset.act === 'del') return deleteEntry(e); if (!b) return editEntry(e); }
+  };
+}
+function addForWorker(workerId, day) {
+  pickJob(job => pickStage(job, async stage => {
+    const m = modal(`<h2>Hours for ${esc(workerName(workerId))}</h2><span class="lbl">${esc(job.number + ' ' + job.name)}, ${esc(stage)}, ${dayLabel(day)}</span>
+      <div class="row"><label class="field" style="flex:1"><span class="lbl">From</span><input type="time" name="from" value="07:30"></label><label class="field" style="flex:1"><span class="lbl">To</span><input type="time" name="to" value="16:00"></label></div>
+      <div class="row"><button class="btn" data-act="save">Save</button><button class="btn ghost" data-act="close">Cancel</button></div>`);
+    m.onclick = async (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.act === 'save') { await app.store.put(R.manualEntry({ workerId, jobId: job.id, stage, date: day, from: $('[name=from]', m).value, to: $('[name=to]', m).value, createdBy: app.me.id })); syncNow(); }
+      closeModal();
+    };
+  }));
+}
+async function holidaysModal() {
+  const { data } = await sb.from('tt_public_holidays').select('*').order('date');
+  const rows = data || [];
+  const m = modal(`<h2>Public holidays</h2><table>${rows.map(h => `<tr><td class="mono">${h.date}</td><td>${esc(h.name)}</td><td class="n"><button class="btn ghost sm" data-del="${h.date}">Remove</button></td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:.8rem"><input type="date" name="hd" class="search" style="flex:1"><input name="hn" class="search" placeholder="Name" style="flex:2"></div>
+    <div class="row"><button class="btn" data-act="add">Add</button><button class="btn ghost" data-act="close">Close</button></div>`);
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.del) { await sb.from('tt_public_holidays').delete().eq('date', b.dataset.del); }
+    else if (b.dataset.act === 'add') { const d = $('[name=hd]', m).value, n = $('[name=hn]', m).value.trim(); if (!d || !n) return; await sb.from('tt_public_holidays').upsert({ date: d, name: n }); }
+    else return closeModal();
+    await loadRefs(); holidaysModal();
+  };
+}
+// ---------------------------------------------------------------- Supervisor: Jobs
+let openJob = null;
+async function renderJobs() {
+  const [{ data: jobs }, { data: stages }] = await Promise.all([sb.from('tt_jobs').select('*').order('number', { ascending: false }), sb.from('tt_job_stages').select('*')]);
+  app.allJobs = jobs || []; app.jobStages = stages || [];
+  const workers = await loadWorkers(); const wById = Object.fromEntries(workers.map(w => [w.id, w]));
+  const entries = await app.store.listAll();
+  const hoursByJob = {}; for (const e of R.applyBreaks(entries)) if (e.ended_at) hoursByJob[e.job_id] = (hoursByJob[e.job_id] || 0) + (R.entryMinutes(e) - e.break_min) / 60;
+  const list = (status) => app.allJobs.filter(j => j.status === status).map(j => `<button class="item" data-id="${j.id}"><span class="num">${j.number}</span><span>${esc(j.name)}</span><span class="sp"></span><span class="mono small muted">${hoursByJob[j.id] ? hm(hoursByJob[j.id]) : ''}</span></button>`).join('');
+  $('#s-jobs').innerHTML = `<h1>Jobs</h1>
+    <div class="row" style="margin:.4rem 0 .8rem"><button class="btn sm" id="addjob">Add job</button><button class="btn ghost sm" id="showclosed">${app.showClosed ? 'Hide closed' : 'Show closed'}</button></div>
+    <div class="list card" style="padding:0 .4rem">${list('active') || '<div class="empty">No active jobs</div>'}</div>
+    ${app.showClosed ? `<h2>Closed</h2><div class="list card" style="padding:0 .4rem">${list('closed') || '<div class="empty">None</div>'}</div>` : ''}`;
+  const sec = $('#s-jobs');
+  $('#addjob', sec).onclick = () => jobForm(null);
+  $('#showclosed', sec).onclick = () => { app.showClosed = !app.showClosed; renderJobs(); };
+  $$('.list', sec).forEach(l => l.onclick = (e) => { const b = e.target.closest('button'); if (b) jobDetail(app.allJobs.find(j => j.id === b.dataset.id), entries, wById); });
+}
+function jobForm(job) {
+  if (app.me?.role !== 'supervisor') return;                   // the job form (with the client's email) is the supervisor's
+  const m = modal(`<h2>${job ? 'Edit job' : 'Add job'}</h2>
+    <label class="field"><span class="lbl">Job number</span><input type="number" name="number" value="${job ? job.number : ''}" ${job ? 'disabled' : ''}></label>
+    <label class="field"><span class="lbl">Name</span><input name="name" value="${esc(job?.name || '')}"></label>
+    <label class="field"><span class="lbl">Client (optional)</span><input name="client" value="${esc(job?.client || '')}"></label>
+    <label class="field"><span class="lbl">Client email (optional, for daywork approval links)</span><input type="email" name="client_email" inputmode="email" autocomplete="off" value="${esc(job?.client_email || '')}" placeholder="name@example.com"></label>
+    <div class="msg" id="jobmsg"></div>
+    <div class="row"><button class="btn" data-act="save">Save</button><button class="btn ghost" data-act="close">Cancel</button></div>`);
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'close') return closeModal();
+    const number = +$('[name=number]', m).value, name = $('[name=name]', m).value.trim(), client = $('[name=client]', m).value.trim() || null;
+    const client_email = $('[name=client_email]', m).value.trim() || null;
+    if (!number || !name) return $('#jobmsg').textContent = 'Number and name are needed';
+    if (client_email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(client_email)) return $('#jobmsg').textContent = 'Check the client email address';
+    const row = job ? { id: job.id, number: job.number, name, client, client_email, status: job.status } : { number, name, client, client_email, status: 'active' };
+    const { error } = await sb.from('tt_jobs').upsert(row, { onConflict: 'number' });
+    if (error) return $('#jobmsg').textContent = error.message;
+    closeModal(); await loadRefs(); renderJobs();
+  };
+}
+async function jobDetail(job, entries, wById) {
+  const stages = app.jobStages.filter(s => s.job_id === job.id);
+  const rows = R.stageUsage(stages, entries.filter(e => e.job_id === job.id), wById);
+  const m = modal(`<span class="lbl">Job ${job.number}${job.client ? ', ' + esc(job.client) : ''}</span><h2>${esc(job.name)}</h2>
+    <div class="row" style="margin-bottom:.6rem"><span class="tag ${job.status === 'active' ? 'ok' : 'lock'}">${job.status}</span><span class="sp"></span><button class="btn ghost sm" data-act="edit">Edit</button><button class="btn ghost sm" data-act="${job.status === 'active' ? 'close' : 'reopen'}">${job.status === 'active' ? 'Close job' : 'Reopen'}</button></div>
+    <table><tr><th>Stage</th><th class="n">Builder<br>quoted</th><th class="n">logged</th><th class="n">Labourer<br>quoted</th><th class="n">logged</th></tr>
+    ${R.STAGES.map(s => { const r = rows.find(x => x.stage === s) || { stage: s, quoted_builder_h: 0, quoted_labourer_h: 0, logged_builder_h: 0, logged_labourer_h: 0, over: false };
+      return `<tr class="${r.over ? 'over' : ''}" data-stage="${esc(s)}"><td>${esc(s)}</td><td class="n"><input type="number" step="0.5" min="0" value="${r.quoted_builder_h || ''}" data-q="b" style="width:4.2em;text-align:right;border:1px solid var(--line);border-radius:6px;padding:.2rem"></td><td class="n">${r.logged_builder_h ? hm(r.logged_builder_h) : '-'}</td><td class="n"><input type="number" step="0.5" min="0" value="${r.quoted_labourer_h || ''}" data-q="l" style="width:4.2em;text-align:right;border:1px solid var(--line);border-radius:6px;padding:.2rem"></td><td class="n">${r.logged_labourer_h ? hm(r.logged_labourer_h) : '-'}</td></tr>`; }).join('')}
+    <tr class="tot"><td>Total</td><td class="n">${rows.reduce((s, r) => s + r.quoted_builder_h, 0) || '-'}</td><td class="n">${hm(rows.reduce((s, r) => s + r.logged_builder_h, 0))}</td><td class="n">${rows.reduce((s, r) => s + r.quoted_labourer_h, 0) || '-'}</td><td class="n">${hm(rows.reduce((s, r) => s + r.logged_labourer_h, 0))}</td></tr></table>
+    <p class="small muted" style="margin-top:.5rem">Quoted hours: type and tap Save. Red rows are over the quote. Hours stay internal, never on a client document.</p>
+    <p class="small" id="jobextras" style="margin-top:.5rem;font-weight:600"></p>
+    <div class="msg" id="jobdmsg"></div>
+    <div class="row"><button class="btn" data-act="save">Save quoted hours</button><button class="btn ghost" data-act="done">Close</button></div>`);
+  dw.extrasLine(job).then(t => { const el = $('#jobextras', m); if (el) el.textContent = t; }).catch(e => console.warn('extras', e));
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'done') return closeModal();
+    if (act === 'edit') return jobForm(job);
+    if (act === 'close' || act === 'reopen') {
+      const { error } = await sb.from('tt_jobs').update({ status: act === 'close' ? 'closed' : 'active' }).eq('id', job.id);
+      if (error) return $('#jobdmsg').textContent = error.message;
+      closeModal(); await loadRefs(); return renderJobs();
+    }
+    if (act === 'save') {
+      const up = $$('tr[data-stage]', m).map(tr => ({ job_id: job.id, stage: tr.dataset.stage, quoted_builder_h: +$('[data-q=b]', tr).value || 0, quoted_labourer_h: +$('[data-q=l]', tr).value || 0 })).filter(r => r.quoted_builder_h || r.quoted_labourer_h || stages.some(s => s.stage === r.stage));
+      const { error } = await sb.from('tt_job_stages').upsert(up);
+      if (error) return $('#jobdmsg').textContent = error.message;
+      closeModal(); renderJobs();
+    }
+  };
+}
+
+// ---------------------------------------------------------------- Supervisor: Workers
+async function renderWorkers() {
+  const workers = await loadWorkers();
+  $('#s-workers').innerHTML = `<h1>Workers</h1>
+    <div class="row" style="margin:.4rem 0 .8rem"><button class="btn sm" id="addworker">Add worker</button></div>
+    <div class="card" style="padding:.2rem 1rem">${workers.map(w => `<div class="check" data-id="${w.id}"><span><b>${esc(w.name)}</b> <span class="small muted">${w.role === 'supervisor' ? 'supervisor, ' : ''}${w.trade}${w.active ? '' : ', inactive'}</span></span><span class="sp"></span><button class="btn ghost sm" data-act="pin">Set PIN</button><button class="btn ghost sm" data-act="${w.active ? 'off' : 'on'}" ${w.id === app.me.id ? 'disabled' : ''}>${w.active ? 'Deactivate' : 'Activate'}</button></div>`).join('')}</div>
+    <p class="small muted">A worker signs in with their name and PIN. Deactivated workers keep their hours but cannot sign in or be ticked on the Now screen.</p>`;
+  const sec = $('#s-workers');
+  $('#addworker', sec).onclick = () => workerForm();
+  sec.onclick = async (e) => {
+    const b = e.target.closest('button'), row = e.target.closest('[data-id]'); if (!b || !row) return;
+    const w = workers.find(x => x.id === row.dataset.id);
+    if (b.dataset.act === 'pin') return pinForm(w);
+    const { error } = await sb.from('tt_workers').update({ active: b.dataset.act === 'on' }).eq('id', w.id);
+    if (error) return toast(error.message); renderWorkers();
+  };
+}
+function workerForm() {
+  const m = modal(`<h2>Add worker</h2>
+    <label class="field"><span class="lbl">Name</span><input name="name" placeholder="First name"></label>
+    <label class="field"><span class="lbl">Trade</span><select name="trade"><option value="builder">Builder</option><option value="labourer">Labourer</option><option value="staff">Staff</option></select></label>
+    <label class="field"><span class="lbl">Role</span><select name="role"><option value="worker">Worker</option><option value="supervisor">Supervisor</option></select></label>
+    <label class="field"><span class="lbl">PIN (4 digits)</span><input name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}"></label>
+    <div class="msg" id="wmsg"></div>
+    <div class="row"><button class="btn" data-act="save">Add</button><button class="btn ghost" data-act="close">Cancel</button></div>`);
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'close') return closeModal();
+    const v = (n) => $(`[name=${n}]`, m).value.trim();
+    if (!v('name')) return $('#wmsg').textContent = 'Name is needed';
+    if (!/^\d{4}$/.test(v('pin'))) return $('#wmsg').textContent = 'PIN must be 4 digits';
+    const { error } = await sb.rpc('tt_add_worker', { p_name: v('name'), p_role: v('role'), p_trade: v('trade'), p_pin: v('pin') });
+    if (error) return $('#wmsg').textContent = error.message;
+    closeModal(); renderWorkers();
+  };
+}
+function pinForm(w) {
+  const m = modal(`<h2>New PIN for ${esc(w.name)}</h2>
+    <label class="field"><span class="lbl">PIN (4 digits)</span><input name="pin" inputmode="numeric" maxlength="4"></label>
+    <div class="msg" id="pmsg"></div>
+    <div class="row"><button class="btn" data-act="save">Set PIN</button><button class="btn ghost" data-act="close">Cancel</button></div>`);
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'close') return closeModal();
+    const pin = $('[name=pin]', m).value.trim();
+    if (!/^\d{4}$/.test(pin)) return $('#pmsg').textContent = 'PIN must be 4 digits';
+    const { error } = await sb.rpc('tt_set_pin', { p_worker: w.id, p_pin: pin });
+    if (error) return $('#pmsg').textContent = error.message;
+    closeModal(); toast('PIN set for ' + w.name);
+  };
+}
+
+// ---------------------------------------------------------------- Daywork (daywork_ui.js)
+const dw = dayworkUi({ sb, app, $, $$, esc, modal, closeModal, toast, download, shrinkImage, pickJob, dayName, dayLabel, todayYmd, nowIso, loadWorkers, syncNow, R, DEMO });
+
+// ---------------------------------------------------------------- boot
+(async () => {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await afterSignIn(); else { go('signin'); loadTiles(); }
+})();
+</script>
+</body>
+</html>
