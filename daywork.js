@@ -1,10 +1,16 @@
 // CIBS Time daywork rules: report numbers, lines, the quantities view, pricing, totals, Qontro invoice CSV. Pure functions.
 // Spec: docs/superpowers/specs/2026-11-16-daywork-report-design.md section 5. Rates and markups always come in as settings.
+// Sign first (docs/superpowers/specs/2026-12-05-daywork-sign-first-design.md): the client's signature is a go-ahead. It
+// freezes the header; the lines stay open while the work runs, until Work finished ('done') locks them.
 import { newId, localDate } from './rules.js';
 
 export const KINDS = ['crew', 'sub', 'material', 'plant'];
-export const STATES = ['draft', 'sent', 'signed', 'invoiced', 'void'];
-const LOCKED = ['signed', 'invoiced', 'void'];
+export const STATES = ['draft', 'sent', 'signed', 'done', 'invoiced', 'void'];
+const LOCKED = ['done', 'invoiced', 'void'];             // nothing changes any more
+const LINES_OPEN = ['draft', 'sent', 'signed'];
+const HEADER_OPEN = ['draft', 'sent'];
+// what the client signs, on the phone, the approve page and the paper sheet. No figure in it: rates stay with the supervisor.
+export const GO_AHEAD_TEXT = "I ask CIBS to carry out this extra work. It is charged on a daywork basis: the hours, materials and plant recorded on this report as the work is done, at CIBS's daywork rates.";
 
 // to the cent, half cents up: a product that is an exact half cent in decimal can sit just under it in binary and would
 // round down, so the cents are first rounded to 4 places
@@ -47,7 +53,23 @@ export function newReport({ jobId, jobNumber, recordedBy, recorderName, date, as
 }
 
 export const isLocked = (report) => LOCKED.includes(report.state);
-const unlocked = (report) => { if (isLocked(report)) throw new Error('locked'); return report; };
+export const linesOpen = (report) => LINES_OPEN.includes(report.state);
+export const headerOpen = (report) => HEADER_OPEN.includes(report.state);
+// the go-ahead can be signed as soon as the report says what is asked for; lines are optional
+export const canSign = (report) => headerOpen(report) && !report.deleted && String(report.description || '').trim() !== '';
+export const canFinish = (report) => report.state === 'signed' && !report.deleted && (report.lines || []).length > 0;
+export function finishReport(report) {
+  if (report.state !== 'signed') throw new Error('not signed');
+  if (!(report.lines || []).length) throw new Error('no lines');
+  return { ...report, state: 'done', edited_at: new Date().toISOString() };
+}
+// a line recorded after the client signed: its id is not among the lines the signing saw (signed_view.line_ids).
+// Without that record (an older report, or not signed) nothing is tagged.
+export function addedAfterGoAhead(report, line) {
+  const ids = report.signed_view && Array.isArray(report.signed_view.line_ids) ? report.signed_view.line_ids : null;
+  return !!ids && !headerOpen(report) && !ids.includes(line.id);
+}
+const unlocked = (report) => { if (!linesOpen(report)) throw new Error('locked'); return report; };
 export function addLine(report, line) {
   const r = unlocked(report);
   return { ...r, lines: [...r.lines, { ...line, id: line.id || newId(), daywork_id: r.id, sort: r.lines.length }], edited_at: new Date().toISOString() };
@@ -76,7 +98,7 @@ function lineLabel(l) {
 export function quantitiesView(report, job) {
   return {
     number: report.number, job: `${job.number} ${job.name}`, date: report.work_date,
-    recordedBy: report.recorder_name || '', askedBy: report.asked_by || '', description: report.description || '',
+    recordedBy: report.recorder_name || '', askedBy: report.asked_by || '', description: report.description || '', state: report.state,
     lines: report.lines.map(l => ({ kind: l.kind, label: lineLabel(l), qty: num(l.qty), unit: l.unit || '' })),
     signed: report.signed_name ? { name: report.signed_name, at: report.signed_at, method: report.sign_method } : null,
   };

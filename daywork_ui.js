@@ -12,8 +12,9 @@ import * as D from './daywork.js';
 
 const KIND_TITLE = { crew: 'Crew', sub: 'Subcontractors', material: 'Materials', plant: 'Plant and cartage' };
 const KIND_SHORT = { crew: 'Crew', sub: 'Subbie', material: 'Material', plant: 'Plant' };
-const STATE_TEXT = { draft: 'Draft', sent: 'Sent to client', signed: 'Signed', invoiced: 'Invoiced', void: 'Void' };
-const STATE_TAG = { draft: '', sent: '', signed: 'ok', invoiced: 'lock', void: 'red' };
+// sign first: the client's signature is a go-ahead; the lines stay open until Work finished (done)
+const STATE_TEXT = { draft: 'Draft', sent: 'Sent to client', signed: 'Go-ahead signed', done: 'Work finished', invoiced: 'Invoiced', void: 'Void' };
+const STATE_TAG = { draft: '', sent: '', signed: 'ok', done: 'lock', invoiced: 'lock', void: 'red' };
 const METHOD = { phone: 'on the phone', link: 'by link', paper: 'on paper' };
 const SUBS = [
   { k: 'mp', label: 'Mamanu plumber', name: 'Mamanu', trade: 'Plumber' },
@@ -65,7 +66,7 @@ export function dayworkUi(ctx) {
   const open = (id) => { st.open = id; st.tab = 'q'; st.costs = {}; paint(); window.scrollTo(0, 0); };
   async function save(r) {
     try { const out = await app.dw.put(r); syncNow(); return out; }
-    catch (e) { toast(e.message === 'locked' ? 'This report is signed and locked.' : e.message === 'state' ? 'Only Iro can do that.' : 'Not saved: ' + e.message); return null; }
+    catch (e) { toast(e.message === 'locked' ? 'This report is locked.' : e.message === 'state' ? 'Only Iro can do that.' : e.message === 'no lines' ? 'Add at least one line first.' : 'Not saved: ' + e.message); return null; }
   }
 
   // ---------------------------------------------------------------- list
@@ -82,7 +83,7 @@ export function dayworkUi(ctx) {
         <div class="row small" style="margin-top:.2rem"><span class="muted">${linesCount(r)}</span><span class="sp"></span>${sup() ? `<span data-money="${esc(r.id)}">${moneyCell(r, st.money)}</span>` : ''}</div>
       </button>`;
     sec().innerHTML = `<h1>Day<em>work</em></h1>
-      <p class="small muted">Extras the client asks for on site: record the crew, subbies, materials and plant, then get it signed.</p>
+      <p class="small muted">Extras the client asks for on site: write down what is asked, get the go-ahead signed, then record the crew, subbies, materials and plant as the work goes.</p>
       <div class="row" style="margin:.6rem 0;flex-wrap:wrap"><button class="btn" data-act="new">New report</button><button class="btn ghost sm" data-act="blank">Print blank sheet</button>${sup() ? '<button class="btn ghost sm" data-act="export">Export</button>' : ''}</div>
       ${parkedReports.length ? `<div class="card dwwarn"><span class="lbl">Refused by the server</span>${parkedReports.map(f => `<button class="item dwrow" data-id="${esc(f.id)}" style="padding:.5rem 0"><b class="mono small">${esc(f.report?.number || '')}</b> ${esc(f.message)}${f.report?.signed_name ? `<br><span class="small">Signed here by ${esc(f.report.signed_name)}, ${when(f.report.signed_at)} (${METHOD[f.report.sign_method] || ''})</span>` : ''}</button>`).join('')}</div>` : ''}
       ${parkedPhotos.length ? `<div class="card dwwarn"><span class="lbl">Photos refused by the server</span>${parkedPhotos.map(f => `<div class="small" style="padding:.3rem 0">${esc(numberOf(f.daywork_id))}: ${esc(f.message)}</div>`).join('')}</div>` : ''}
@@ -175,7 +176,7 @@ export function dayworkUi(ctx) {
         closeModal(); return open(rep.id);
       }
       const latest = await app.dw.get(r.id);
-      if (D.isLocked(latest)) { closeModal(); return toast('This report is signed and locked.'); }
+      if (!D.headerOpen(latest)) { closeModal(); return toast('The client has signed: what was asked for can no longer change.'); }
       // a draft takes a new number when its job or date changes (never once signed)
       const renumber = latest.job_id !== v.job.id || latest.work_date !== v.date, recorder = latest.recorder_name || app.me.name;
       const number = renumber ? D.reportNumber(v.job.number, v.date, recorder, existing, workerTag(recorder)) : latest.number;
@@ -190,7 +191,8 @@ export function dayworkUi(ctx) {
     const failed = await app.dw.failed();
     const parked = failed.find(f => f.id === r.id && f.report), parkedPhotos = failed.filter(f => f.photo && f.daywork_id === r.id);
     const holding = !!parked && !st.ack.has(r.id);           // show the parked copy before the server copy can be edited
-    const locked = D.isLocked(r), editable = !locked && !holding;
+    // the go-ahead freezes the header; the lines and photos stay open until Work finished
+    const locked = D.isLocked(r), editable = D.linesOpen(r) && !holding, headerEditable = D.headerOpen(r) && !holding;
     const own = await app.dw.photos(r.id);                         // on this phone: no network before the screen is drawn
     const photos = localPhotos(r, own), sigBlob = r.signature_path ? own.find(p => p.path === r.signature_path)?.blob : null;
     const sigUrl = sigBlob ? URL.createObjectURL(sigBlob) : null;
@@ -199,7 +201,7 @@ export function dayworkUi(ctx) {
     // the Prices tab of this report already on screen stays as it is until the new one arrives (no jump of the page)
     const oldPrices = tab === 'p' ? $('[data-prices]', sec()) : null;
     const pricesNow = oldPrices && oldPrices.dataset.prices === r.id ? oldPrices.innerHTML : '<div class="card"><div class="empty">Loading the prices</div></div>';
-    const v = qv(r), canSign = editable && r.lines.length > 0 && r.state !== 'void';
+    const v = qv(r), canSign = !holding && D.canSign(r), running = r.state === 'signed' && !holding, canFinish = running && D.canFinish(r);
     sec().innerHTML = `
       <button class="btn ghost sm" data-act="back">&lsaquo; Daywork</button>
       <div class="row" style="margin-top:.8rem"><span class="lbl">Daywork ${esc(r.number)}</span><span class="sp"></span>${stateTag(r)}</div>
@@ -209,20 +211,22 @@ export function dayworkUi(ctx) {
       <div class="card">
         <table><tr><td class="muted">Job</td><td>${esc(v.job)}</td></tr><tr><td class="muted">Date</td><td>${dateText(r.work_date)}</td></tr>
         <tr><td class="muted">Recorded by</td><td>${esc(v.recordedBy)}</td></tr><tr><td class="muted">Asked by</td><td>${esc(v.askedBy)}</td></tr></table>
-        ${editable ? '<div class="row" style="margin-top:.5rem"><span class="sp"></span><button class="btn ghost sm" data-act="edit">Edit</button></div>' : ''}
+        ${headerEditable ? '<div class="row" style="margin-top:.5rem"><span class="sp"></span><button class="btn ghost sm" data-act="edit">Edit</button></div>' : ''}
       </div>
       ${sup() ? `<div class="chips"><button data-tab="q" aria-pressed="${tab === 'q'}">Quantities</button><button data-tab="p" aria-pressed="${tab === 'p'}">Prices</button></div>` : ''}
       ${tab === 'p' ? `<div data-prices="${esc(r.id)}">${pricesNow}</div>` : `<div class="card" style="padding:.3rem 1rem">${linesHtml(r, editable)}</div>
         <h2>Photos</h2>
         <div class="thumbs">${photos.map(thumbHtml).join('') || '<span class="small muted" data-nophotos>No photos</span>'}</div>
         ${editable ? '<button class="btn ghost sm" data-act="photo" style="margin-top:.5rem">Add photo</button>' : ''}`}
-      ${r.signed_name ? `<div class="card"><span class="lbl">Signed</span><span data-sig>${sigUrl ? sigHtml(sigUrl) : ''}</span>
+      ${r.signed_name ? `<div class="card"${r.state === 'signed' ? ' style="border-color:var(--ok)"' : ''}><span class="lbl">Go-ahead signed</span><span data-sig>${sigUrl ? sigHtml(sigUrl) : ''}</span>
         <div><b>${esc(r.signed_name)}</b> <span class="mono small">${when(r.signed_at)}</span> <span class="small muted">(${METHOD[r.sign_method] || ''})</span></div></div>` : ''}
-      ${locked && r.state !== 'void' ? '<p class="small muted">Signed reports are locked. ' + (sup() ? 'To correct one, Void it and Copy it into a new report.' : 'Ask Iro to correct it.') + '</p>' : ''}
+      ${running ? '<p class="small muted">The client gave the go-ahead. Record the hours, materials and plant as the work goes, then tap Work finished.</p>' : ''}
+      ${r.state === 'done' ? '<p class="small muted">Work finished: the lines are locked. ' + (sup() ? 'Reopen it to change a line, until it is invoiced.' : 'Ask Iro to reopen it if a line is wrong.') + '</p>' : ''}
+      ${r.state === 'invoiced' ? '<p class="small muted">Invoiced: this report is locked.</p>' : ''}
       ${canSign ? `<div class="dwactions"><button class="btn" data-act="sign">Sign</button><button class="btn dark" data-act="send">Send for approval</button>
         <button class="btn ghost" data-act="paper">Mark signed by paper</button><button class="btn ghost" data-act="print">Print</button></div>`
-        : `<div class="dwactions">${editable && !r.lines.length ? '<p class="small muted" style="grid-column:1/-1">Add the lines first, then get it signed.</p>' : ''}<button class="btn ghost" data-act="print">Print</button></div>`}
-      ${sup() ? `<div class="row" style="margin:.4rem 0 1rem">${r.state !== 'void' ? '<button class="btn ghost sm" data-act="void" style="color:var(--red)">Void</button>' : ''}<button class="btn ghost sm" data-act="copy">Copy</button></div>` : ''}`;
+        : `<div class="dwactions">${canFinish ? '<button class="btn" data-act="finish">Work finished</button>' : running ? '<p class="small muted" style="grid-column:1/-1">Work finished needs at least one line.</p>' : ''}<button class="btn ghost" data-act="print">Print</button></div>`}
+      ${sup() ? `<div class="row" style="margin:.4rem 0 1rem">${r.state !== 'void' ? '<button class="btn ghost sm" data-act="void" style="color:var(--red)">Void</button>' : ''}<button class="btn ghost sm" data-act="copy">Copy</button>${r.state === 'done' ? '<button class="btn ghost sm" data-act="reopen">Reopen</button>' : ''}</div>` : ''}`;
     const s = sec();
     s.onclick = async (e) => {
       const b = e.target.closest('button'), ln = e.target.closest('[data-line]');
@@ -239,11 +243,13 @@ export function dayworkUi(ctx) {
       if (act === 'sign') return signPad(r);
       if (act === 'send') return sendForm(r);
       if (act === 'paper') return paperForm(r);
+      if (act === 'finish') return finishWork(r);
       if (act === 'print') return printReport(r, false);
       if (act === 'keep') return keepParked(parked);
       if (act === 'server') { st.ack.add(r.id); return paint(); }
       if (sup()) {
         if (act === 'void') return voidForm(r);
+        if (act === 'reopen') return reopenReport(r);
         if (act === 'copy') return copyReport(r);
         if (act === 'saveall') return savePrices(r.id, null);
         if (act === 'printp') return printReport(r, true);
@@ -270,7 +276,7 @@ export function dayworkUi(ctx) {
     return D.KINDS.map(k => {
       const ls = r.lines.filter(l => l.kind === k);
       return `<div class="dwkind"><div class="row"><span class="lbl">${KIND_TITLE[k]}</span><span class="sp"></span>${editable ? `<button class="btn ghost sm" data-add="${k}">Add</button>` : ''}</div>
-        ${ls.length ? ls.map(l => `<div class="dwline" data-line="${esc(l.id)}"${editable ? ' role="button"' : ''}><span>${esc(lineLabel(l))}</span><span class="sp"></span><b class="mono">${esc(fmtQty(l.qty, l.unit))}</b>${editable ? `<button class="x" data-del="${esc(l.id)}" aria-label="Remove line">&times;</button>` : ''}</div>`).join('') : '<div class="small muted">None</div>'}</div>`;
+        ${ls.length ? ls.map(l => `<div class="dwline" data-line="${esc(l.id)}"${editable ? ' role="button"' : ''}><span>${esc(lineLabel(l))}${sup() && D.addedAfterGoAhead(r, l) ? ' <span class="tag">after go-ahead</span>' : ''}</span><span class="sp"></span><b class="mono">${esc(fmtQty(l.qty, l.unit))}</b>${editable ? `<button class="x" data-del="${esc(l.id)}" aria-label="Remove line">&times;</button>` : ''}</div>`).join('') : '<div class="small muted">None</div>'}</div>`;
     }).join('');
   }
   function parkedHtml(f) {
@@ -288,12 +294,12 @@ export function dayworkUi(ctx) {
   }
   async function removeLine(reportId, lineId) {
     const cur = await app.dw.get(reportId);
-    if (D.isLocked(cur)) return toast('This report is signed and locked.');
+    if (!D.linesOpen(cur)) return toast('Work finished: this report is locked.');
     if (await save(D.removeLine(cur, lineId))) paint();
   }
   async function saveLine(reportId, line) {
     const cur = await app.dw.get(reportId);
-    if (D.isLocked(cur)) { closeModal(); return toast('This report is signed and locked.'); }
+    if (!D.linesOpen(cur)) { closeModal(); return toast('Work finished: this report is locked.'); }
     const next = line.id && cur.lines.some(l => l.id === line.id)
       ? { ...cur, lines: cur.lines.map(l => (l.id === line.id ? { ...l, ...line } : l)), edited_at: nowIso() }
       : D.addLine(cur, line);
@@ -517,7 +523,7 @@ export function dayworkUi(ctx) {
   function addPhoto(r) {
     pickImage(async (blob) => {
       try { await app.dw.putPhoto(await app.dw.get(r.id), blob); syncNow(); paint(); }
-      catch (e) { toast(e.message === 'locked' ? 'This report is signed and locked.' : 'Photo not saved: ' + e.message); }
+      catch (e) { toast(e.message === 'locked' ? 'Work finished: this report is locked.' : 'Photo not saved: ' + e.message); }
     });
   }
 
@@ -525,7 +531,9 @@ export function dayworkUi(ctx) {
   function qvHtml(v) {
     return `<span class="lbl">Daywork ${esc(v.number)}</span><h2 style="margin-top:.2rem">${esc(v.description)}</h2>
       <div class="small muted">${esc(v.job)}, ${dateText(v.date)}<br>Recorded by ${esc(v.recordedBy)}. Asked by ${esc(v.askedBy)}.</div>
-      <table style="margin:.6rem 0">${v.lines.map(l => `<tr><td class="muted">${KIND_SHORT[l.kind]}</td><td>${esc(l.label)}</td><td class="n">${esc(fmtQty(l.qty, l.unit))}</td></tr>`).join('')}</table>`;
+      ${v.lines.length ? `<table style="margin:.6rem 0">${v.lines.map(l => `<tr><td class="muted">${KIND_SHORT[l.kind]}</td><td>${esc(l.label)}</td><td class="n">${esc(fmtQty(l.qty, l.unit))}</td></tr>`).join('')}</table>`
+        : '<p class="small muted" style="margin:.6rem 0">No lines yet. The hours, materials and plant are recorded as the work is done.</p>'}
+      <p class="small" style="margin:.4rem 0 .8rem">${esc(D.GO_AHEAD_TEXT)}</p>`;
   }
   // The client signs what the pad shows: the pad shows the newest copy on the phone (shown), and Save signs only if the
   // report still is that copy. A report that changed while the pad was open (a sync brought an edit) is shown again
@@ -533,14 +541,13 @@ export function dayworkUi(ctx) {
   async function signPad(r) {
     st.tab = 'q'; await paint();                                 // never the Prices tab behind or after the pad
     let shown = await app.dw.get(r.id);
-    if (!shown || shown.deleted || D.isLocked(shown) || !shown.lines.length) return toast('This report cannot be signed: check it first.');
+    if (!shown || !D.canSign(shown)) return toast('This report cannot be signed: check it first.');
     if ($('.dwsign')) return;                                    // a second tap on Sign: the pad is already open
     const el = document.createElement('div'); el.className = 'dwsign';
     el.innerHTML = `<div class="in"><div data-view>${qvHtml(qv(shown))}</div>
       <label class="field"><span class="lbl">Name of the person signing</span><input name="signer" autocomplete="name"></label>
       <div class="row"><span class="lbl">Sign in the box</span><span class="sp"></span><button class="btn ghost sm" data-act="clear">Clear</button></div>
       <canvas class="dwpad" aria-label="Signature pad"></canvas>
-      <p class="small muted">Signing confirms the work and quantities above were done as asked.</p>
       <div class="msg"></div>
       <div class="row"><button class="btn" data-act="save" style="flex:1">Save signature</button><button class="btn ghost" data-act="cancel">Cancel</button></div></div>`;
     document.body.appendChild(el);
@@ -569,7 +576,7 @@ export function dayworkUi(ctx) {
       b.disabled = true;
       try {
         const cur = await app.dw.get(r.id);
-        if (!cur || cur.deleted || D.isLocked(cur)) { el.remove(); paint(); return toast('This report is already signed or closed.'); }
+        if (!cur || !D.canSign(cur)) { el.remove(); paint(); return toast('This report is already signed or closed.'); }
         if (cur.edited_at !== shown.edited_at) {                   // not the report the pad showed: show it, sign nothing
           shown = cur;
           $('[data-view]', el).innerHTML = qvHtml(qv(shown));
@@ -578,8 +585,9 @@ export function dayworkUi(ctx) {
         }
         const blob = await new Promise(res => c.toBlob(res, 'image/png'));
         const photo = await app.dw.putPhoto(cur, blob);           // first, while the report is still open
-        await app.dw.put({ ...cur, state: 'signed', sign_method: 'phone', signed_name: name, signed_at: nowIso(), signature_path: photo.path });
-        st.ack.delete(r.id); el.remove(); syncNow(); paint(); toast('Signed. The report is locked.');
+        // signed_view here: which lines the signing saw, until the server's own record comes down with the next pull
+        await app.dw.put({ ...cur, state: 'signed', sign_method: 'phone', signed_name: name, signed_at: nowIso(), signature_path: photo.path, signed_view: { line_ids: cur.lines.map(l => l.id) } });
+        st.ack.delete(r.id); el.remove(); syncNow(); paint(); toast('Go-ahead signed. Add the lines as the work goes.');
       } catch (err) { b.disabled = false; msg.textContent = err.message === 'locked' ? 'This report is already signed.' : 'Not saved: ' + err.message; }
     };
   }
@@ -591,7 +599,7 @@ export function dayworkUi(ctx) {
     const hasPaper = own.some(p => p.is_paper_copy) || await within(remoteRows(r, own).then(rows => rows.some(x => x.is_paper_copy)), 2000, false);
     let blob = null;
     const m = modal(`<h2>Signed on paper</h2>
-      <p class="small muted">Take a photo of the signed sheet, then enter the name on it. The report locks.</p>
+      <p class="small muted">Take a photo of the signed sheet, then enter the name on it. That is the go-ahead: what was asked for is fixed, lines can be added until Work finished.</p>
       <div class="row" style="margin:.6rem 0"><button class="btn ghost" data-act="shot">Photo of the signed sheet</button><span class="small" data-state>${hasPaper ? 'A paper copy photo is already on the report' : 'No photo yet'}</span></div>
       <label class="field"><span class="lbl">Name of the person who signed</span><input name="signer"></label>
       <label class="field"><span class="lbl">Signed on</span><input type="date" name="date" value="${todayYmd()}" max="${todayYmd()}"></label>
@@ -608,10 +616,11 @@ export function dayworkUi(ctx) {
       if (!d) return msg.textContent = 'Pick the date';
       try {
         const cur = await app.dw.get(r.id);
+        if (!cur || !D.canSign(cur)) { closeModal(); paint(); return toast('This report is already signed or closed.'); }
         if (blob) await app.dw.putPhoto(cur, blob, true);
         const signedAt = d === todayYmd() ? nowIso() : new Date(Date.parse(`${d}T12:00:00-10:00`)).toISOString();
-        await app.dw.put({ ...cur, state: 'signed', sign_method: 'paper', signed_name: name, signed_at: signedAt, signature_path: null });
-        st.ack.delete(r.id); closeModal(); syncNow(); paint(); toast('Marked signed on paper. The report is locked.');
+        await app.dw.put({ ...cur, state: 'signed', sign_method: 'paper', signed_name: name, signed_at: signedAt, signature_path: null, signed_view: { line_ids: cur.lines.map(l => l.id) } });
+        st.ack.delete(r.id); closeModal(); syncNow(); paint(); toast('Go-ahead signed on paper. Add the lines as the work goes.');
       } catch (err) { msg.textContent = err.message === 'locked' ? 'This report is already signed.' : 'Not saved: ' + err.message; }
     };
   }
@@ -622,7 +631,7 @@ export function dayworkUi(ctx) {
     const known = sup() ? (app.allJobs || []).find(j => j.id === r.job_id)?.client_email : null;   // workers cannot read client_email
     let last = ''; try { last = localStorage.getItem('dw_email_' + r.job_id) || ''; } catch {}
     const m = modal(`<h2>Send for approval</h2>
-      <p class="small muted">The client gets an email with a link. The link shows the work and quantities and has an Approve button. It works once. Needs signal.</p>
+      <p class="small muted">The client gets an email with a link. The link shows what was asked for, any lines recorded so far, and an Approve button for the go-ahead. It works once. Needs signal.</p>
       <label class="field"><span class="lbl">Client email</span><input type="email" name="email" inputmode="email" autocomplete="email" value="${esc(known || last)}" placeholder="name@example.com"></label>
       <div class="msg"></div>
       <div class="row"><button class="btn" data-act="go">Make the link and open mail</button><button class="btn ghost" data-act="close">Cancel</button></div>`);
@@ -645,7 +654,7 @@ export function dayworkUi(ctx) {
       const v = qv(cur || r), link = APPROVE_URL + token;
       const body = [`Daywork ${v.number}`, `Job: ${v.job}`, `Date: ${dateText(v.date)}`, `Asked by: ${v.askedBy}`, `Extra: ${v.description}`, '',
         ...v.lines.map(l => `${KIND_SHORT[l.kind]}: ${l.label}, ${fmtQty(l.qty, l.unit)}`), '',
-        'Please check the work above and approve it here:', link, '', 'Thank you,', `${app.me.name.split(' ')[0]}, CIBS`].join('\n');
+        'Please give the go-ahead for this extra work here:', link, '', 'Thank you,', `${app.me.name.split(' ')[0]}, CIBS`].join('\n');
       const href = `mailto:${email}?subject=${encodeURIComponent('Daywork ' + v.number)}&body=${encodeURIComponent(body)}`;
       const done = modal(`<h2>Link made</h2><p class="small">Daywork ${esc(v.number)} is sent for approval to ${esc(email)}.</p>
         <p class="small muted" style="word-break:break-all">${esc(link)}</p>
@@ -679,8 +688,9 @@ export function dayworkUi(ctx) {
     window.addEventListener('afterprint', printDone);
     window.print();
   }
-  const sigBox = () => `<div class="pvsig"><div class="box">Signature</div><div class="box">Name<br><br><br>Date</div></div>
-    <p class="pvnote">Signing confirms the work and quantities above were done as asked.</p>`;
+  // the go-ahead: signed under what was asked for, before (or while) the quantities are recorded below it
+  const sigBox = () => `<p class="pvnote">${esc(D.GO_AHEAD_TEXT)}</p>
+    <div class="pvsig"><div class="box">Signature</div><div class="box">Name<br><br><br>Date</div></div>`;
   // the quantities view (everyone); priced (supervisor only) adds the rates and amounts of the saved prices and the totals
   async function printReport(r, priced) {
     const v = qv(r), sigUrl = r.signature_path ? await signatureUrl(r) : null;
@@ -695,7 +705,7 @@ export function dayworkUi(ctx) {
       return ls.map(l => {
         const p = money && D.priceIsCurrent(l, money.saved[l.id]) ? money.saved[l.id] : null;   // a price saved for another quantity does not count
         const rate = money && p && (l.kind === 'crew' || l.kind === 'material') ? fmtMoney(p.charge_rate) : '';
-        return `<tr><td>${KIND_SHORT[k]}</td><td>${esc(lineLabel(l))}</td><td class="n">${esc(fmtQty(l.qty, l.unit))}</td>${money ? `<td class="n">${rate}</td><td class="n">${p ? fmtMoney(p.line_total) : 'not priced'}</td>` : ''}</tr>`;
+        return `<tr><td>${KIND_SHORT[k]}</td><td>${esc(lineLabel(l))}${D.addedAfterGoAhead(r, l) ? ' <small>(after go-ahead)</small>' : ''}</td><td class="n">${esc(fmtQty(l.qty, l.unit))}</td>${money ? `<td class="n">${rate}</td><td class="n">${p ? fmtMoney(p.line_total) : 'not priced'}</td>` : ''}</tr>`;
       }).join('');
     }).join('');
     let tot = '';
@@ -706,14 +716,16 @@ export function dayworkUi(ctx) {
           <tr><td colspan="4" class="n"><b>Total incl VAT</b></td><td class="n"><b>${fmtMoney(t.incl)}</b></td></tr>${t.unpriced ? `<tr><td colspan="5">${t.unpriced} line${t.unpriced > 1 ? 's' : ''} not priced yet, or changed since priced</td></tr>` : ''}`;
       } catch { tot = '<tr><td colspan="5">VAT missing in settings</td></tr>'; }
     }
-    const signed = v.signed ? `<div class="pvsig"><div class="box">${sigUrl ? `<img src="${esc(sigUrl)}" alt="Signature">` : 'Signature'}</div>
-        <div class="box">Signed by <b>${esc(v.signed.name)}</b><br>${when(v.signed.at)}<br>(${METHOD[v.signed.method] || ''})</div></div>` : sigBox();
+    const signed = v.signed ? `<p class="pvnote">${esc(D.GO_AHEAD_TEXT)}</p><div class="pvsig"><div class="box">${sigUrl ? `<img src="${esc(sigUrl)}" alt="Signature">` : 'Signature'}</div>
+        <div class="box">Go-ahead signed by <b>${esc(v.signed.name)}</b><br>${when(v.signed.at)}<br>(${METHOD[v.signed.method] || ''})</div></div>` : sigBox();
+    const status = r.state === 'done' || r.state === 'invoiced' ? 'Work finished' : r.state === 'signed' ? 'Work running: quantities so far' : '';
     printHtml(`<div class="pv">
       <div class="pvtop"><div class="brand">CIBS</div><div style="text-align:right"><b>DAYWORK ${esc(v.number)}</b><br>${esc(v.job)}<br>${dateText(v.date)}</div></div>
       <p><b>Recorded by:</b> ${esc(v.recordedBy)} &nbsp;&nbsp; <b>Asked by:</b> ${esc(v.askedBy)}</p>
       <p><b>Extra:</b> ${esc(v.description)}</p>
-      <table><tr><th>Kind</th><th>Work, item</th><th class="n">Quantity</th>${money ? '<th class="n">Rate</th><th class="n">Amount</th>' : ''}</tr>${rows}${tot}</table>
-      ${signed}</div>`);
+      ${signed}
+      ${status ? `<p><b>${status}</b></p>` : ''}
+      <table><tr><th>Kind</th><th>Work, item</th><th class="n">Quantity</th>${money ? '<th class="n">Rate</th><th class="n">Amount</th>' : ''}</tr>${rows}${tot}</table></div>`);
   }
   function blankHtml() {
     const ruled = (cols, n) => `<table class="pvblank"><tr>${cols.map(c => `<th style="width:${c[1]}">${c[0]}</th>`).join('')}</tr>${Array.from({ length: n }, () => `<tr>${cols.map(() => '<td></td>').join('')}</tr>`).join('')}</table>`;
@@ -722,11 +734,12 @@ export function dayworkUi(ctx) {
       <p class="pvfill">Job ________________________________ &nbsp; Date ______________</p>
       <p class="pvfill">Recorded by ____________________ &nbsp; Asked by ____________________ (on site / by phone / by message)</p>
       <p class="pvfill">Extra asked for ____________________________________________________________</p>
+      <p class="pvfill">____________________________________________________________________________</p>
+      ${sigBox()}
       <h3>Crew</h3>${ruled([['Name', '50%'], ['Trade', '30%'], ['Hours', '20%']], 6)}
       <h3>Subcontractors</h3>${ruled([['Firm and trade', '50%'], ['People', '20%'], ['Hours or lump', '30%']], 4)}
       <h3>Materials</h3>${ruled([['Code', '18%'], ['Description', '52%'], ['Quantity', '15%'], ['Unit', '15%']], 6)}
-      <h3>Plant and cartage</h3>${ruled([['Description', '70%'], ['Hours or loads', '30%']], 3)}
-      ${sigBox()}</div>`;
+      <h3>Plant and cartage</h3>${ruled([['Description', '70%'], ['Hours or loads', '30%']], 3)}</div>`;
   }
 
   // ---------------------------------------------------------------- supervisor: prices (online only)
@@ -823,8 +836,9 @@ export function dayworkUi(ctx) {
 
   // ---------------------------------------------------------------- supervisor: void, copy
   // a draft or sent report is voided through the store; a signed or invoiced one only online (the store keeps it locked)
+  // The supervisor's steps on a report whose header is frozen: void, reopen (done > signed), invoiced. Online only.
   // Only the state is sent: with an edited_at from this phone's clock, a clock behind the phone that signed would make the
-  // database skip the update as an older version.
+  // database skip the update as an older version. (On a reopen the database itself stamps edited_at, so the phones take it.)
   async function setLockedState(r, state) {
     const { data, error } = await sb.from('tt_daywork').update({ state }).eq('id', r.id).select('id,state');
     if (error) return error.message;
@@ -842,7 +856,7 @@ export function dayworkUi(ctx) {
       if (b.dataset.act === 'close') return closeModal();
       if (b.dataset.act !== 'yes') return;
       const cur = await app.dw.get(r.id);
-      if (!D.isLocked(cur)) { if (await save({ ...cur, state: 'void' })) { closeModal(); paint(); } return; }
+      if (D.headerOpen(cur)) { if (await save({ ...cur, state: 'void' })) { closeModal(); paint(); } return; }
       b.disabled = true;
       const res = await syncNow();
       if (res?.offline) { b.disabled = false; return $('.msg', m).textContent = 'Voiding a signed report needs signal'; }
@@ -850,6 +864,31 @@ export function dayworkUi(ctx) {
       if (err) { b.disabled = false; return $('.msg', m).textContent = 'Not voided: ' + err; }
       await syncNow(); closeModal(); paint(); toast('Voided');
     };
+  }
+  // Work finished: the recorder or the supervisor closes the lines; from here Iro prices and invoices
+  async function finishWork(r) {
+    const cur = await app.dw.get(r.id);
+    if (!cur || !D.canFinish(cur)) return toast('Add at least one line first.');
+    const n = cur.lines.length;
+    const m = modal(`<h2>Work finished?</h2>
+      <p class="small muted">Daywork ${esc(cur.number)} has ${n} line${n > 1 ? 's' : ''}. They lock now and the report goes to Iro for the invoice. Only Iro can reopen it.</p>
+      <div class="row" style="margin-top:.8rem"><button class="btn" data-act="yes">Work finished</button><button class="btn ghost" data-act="close">Not yet</button></div>`);
+    m.onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.act === 'close') return closeModal();
+      if (b.dataset.act !== 'yes') return;
+      const latest = await app.dw.get(r.id);
+      if (!latest || !D.canFinish(latest)) { closeModal(); paint(); return toast('This report changed. Check it again.'); }
+      if (await save(D.finishReport(latest))) { closeModal(); paint(); toast('Work finished. The lines are locked.'); }
+    };
+  }
+  async function reopenReport(r) {
+    if (!sup()) return;
+    const res = await syncNow();
+    if (res?.offline) return toast('Reopening needs signal');
+    const err = await setLockedState(r, 'signed');
+    if (err) return toast('Not reopened: ' + err);
+    await syncNow(); paint(); toast('Reopened: lines can be changed again');
   }
   async function copyReport(r) {
     if (!sup()) return;
@@ -863,14 +902,14 @@ export function dayworkUi(ctx) {
   async function exportFlow() {
     if (!sup()) return;
     await syncNow();
-    const ready = (await app.dw.list()).filter(r => r.state === 'signed' && !r.deleted);
+    const ready = (await app.dw.list()).filter(r => r.state === 'done' && !r.deleted);      // finished work only, never a running extra
     const byJob = {}; for (const r of ready) (byJob[r.job_id] ||= []).push(r);
     const jobs = Object.keys(byJob);
     if (!jobs.length) {
-      return modal('<h2>Export</h2><p class="small muted">No signed report is waiting for an invoice.</p><div class="row" style="margin-top:.8rem"><button class="btn ghost" data-close>Close</button></div>')
+      return modal('<h2>Export</h2><p class="small muted">No finished report is waiting for an invoice. A running extra shows up here once Work finished is tapped.</p><div class="row" style="margin-top:.8rem"><button class="btn ghost" data-close>Close</button></div>')
         .onclick = (e) => { if (e.target.closest('[data-close]')) closeModal(); };
     }
-    const m = modal(`<h2>Export for the invoice</h2><p class="small muted">Signed reports not invoiced yet. Pick the job.</p>
+    const m = modal(`<h2>Export for the invoice</h2><p class="small muted">Finished reports not invoiced yet. Pick the job.</p>
       <div class="list">${jobs.map(id => { const j = jobOf(byJob[id][0]); return `<button class="item" data-job="${esc(id)}"><span class="num">${esc(j.number)}</span><span>${esc(j.name)}</span><span class="sp"></span><span class="small muted">${byJob[id].length} report${byJob[id].length > 1 ? 's' : ''}</span></button>`; }).join('')}</div>
       <div class="row" style="margin-top:.8rem"><button class="btn ghost" data-act="close">Close</button></div>`);
     m.onclick = (e) => {
@@ -885,7 +924,7 @@ export function dayworkUi(ctx) {
     const row = (r) => `<tr><td>${esc(r.number)}</td><td>${dateText(r.work_date)}</td><td>${esc(r.description || '')}</td><td class="n">${fmtMoney(D.totals(r.lines, prices, settings).excl)}</td></tr>`;
     return `<div class="pv">
       <div class="pvtop"><div class="brand">CIBS</div><div style="text-align:right"><b>DAYWORK SUMMARY</b><br>${esc(`${job.number} ${job.name}`.trim())}<br>${dateText(todayYmd())}</div></div>
-      <p>Signed daywork reports exported for the invoice: ${reps.length} report${reps.length > 1 ? 's' : ''}.</p>
+      <p>Finished daywork reports exported for the invoice: ${reps.length} report${reps.length > 1 ? 's' : ''}.</p>
       <table><tr><th>Report</th><th>Date</th><th>Extra</th><th class="n">Total excl VAT</th></tr>${reps.map(row).join('')}
         <tr><td colspan="3" class="n">Total excl VAT</td><td class="n">${fmtMoney(all.excl)}</td></tr>
         <tr><td colspan="3" class="n">VAT ${pct}%</td><td class="n">${fmtMoney(all.vat)}</td></tr>
@@ -947,20 +986,22 @@ export function dayworkUi(ctx) {
     if (!sup() || !app.dw) return '';
     const reports = (await app.dw.list()).filter(r => r.job_id === job.id && r.state !== 'void');
     if (!reports.length) return 'Extras: none recorded';
-    const signed = reports.filter(r => r.state === 'signed' || r.state === 'invoiced'), waiting = reports.length - signed.length;
-    let txt = `Extras: ${signed.length} signed`;
+    // running = go-ahead signed, work going; finished = lines locked, to invoice; the amount is of the finished and invoiced ones
+    const count = (s) => reports.filter(r => r.state === s).length;
+    const signed = reports.filter(r => r.state === 'done' || r.state === 'invoiced'), waiting = count('draft') + count('sent');
+    let txt = `Extras: ${count('signed')} running, ${count('done')} finished, ${count('invoiced')} invoiced, ${waiting} not signed`;
     if (signed.length) {
       const money = await loadMoney();
-      if (!money) txt += ' (amount needs signal)';
+      if (!money) txt += '. Amount needs signal';
       else {
         try {
           let incl = 0, unp = 0;
           for (const r of signed) { const t = D.totals(r.lines, money.prices, money.settings); incl += t.incl; unp += t.unpriced; }
-          txt += ` ${fmtMoney(r2(incl))} incl${unp ? ` (${unp} line${unp > 1 ? 's' : ''} not priced)` : ''}`;
-        } catch { txt += ' (VAT missing in settings)'; }
+          txt += `. Finished and invoiced: ${fmtMoney(r2(incl))} incl${unp ? ` (${unp} line${unp > 1 ? 's' : ''} not priced)` : ''}`;
+        } catch { txt += '. VAT missing in settings'; }
       }
     }
-    return `${txt}, ${waiting} waiting`;
+    return txt;
   }
 
   return { render, paint, home, reset: () => { home(); st.tok++; st.ack.clear(); st.costs = {}; st.price = null; st.money = undefined; crewNames = null; namesAt = 0; clearPrint(); }, extrasLine };

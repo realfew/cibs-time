@@ -69,7 +69,7 @@ td.n.long{white-space:normal;overflow-wrap:anywhere}
 
 <script type="module">
 // CIBS Time: the page a client opens from the emailed link to approve one daywork report. No sign-in.
-// It shows the work and the quantities only, never money: the server function behind it returns none.
+// It shows what is asked for and the quantities recorded so far, never money: the server function behind it returns none.
 // The link's token goes to the server in the body of the two function calls and nowhere else: it is not logged, not put
 // into the page title or any link, and the page sends no referrer. Everything shown is set as text, never as HTML.
 // The report comes with a version (a fingerprint of what is shown). Approve sends it back, and the server signs only if the
@@ -89,6 +89,8 @@ const ERR = {
 };
 const NAME_MSG = 'Please type your name.';
 const THANKS = 'Approved, thank you.';
+// what the client agrees to: the go-ahead for the extra (the same words as GO_AHEAD_TEXT in daywork.js; tests/approve.test.mjs compares them)
+const GO_AHEAD = "I ask CIBS to carry out this extra work. It is charged on a daywork basis: the hours, materials and plant recorded on this report as the work is done, at CIBS's daywork rates.";
 const CHANGED = 'This report was changed. Reload to see it.';
 const NO_LOAD = 'Could not load the report. Check your connection and try again.';
 const NO_SEND = 'Not sent. Check your connection and tap Approve again.';
@@ -173,7 +175,7 @@ function reportView(v) {
     h('h2', null, 'Work and quantities'),
     h('div', { class: 'card' }, lines.length
       ? h('table', null, lines.map(l => h('tr', null, h('td', { class: 'muted' }, KIND[l.kind] || ''), h('td', null, lineLabel(l)), qty(l))))
-      : h('p', { class: 'muted' }, 'No lines on this report.')),
+      : h('p', { class: 'muted' }, 'No lines yet. The hours, materials and plant are recorded as the work is done.')),
   ];
 }
 const heading = (v, number) => [h('span', { class: 'lbl' }, 'Daywork ' + text(number ?? v.number)), h('h1', null, text(v.description) || 'Extra work')];
@@ -183,8 +185,8 @@ function approveForm(v) {
   const msg = h('div', { class: 'msg', role: 'alert' });
   const btn = h('button', { class: 'btn big', type: 'submit' }, 'Approve');
   const form = h('form', { class: 'card', novalidate: '' },
-    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Your name'), input), msg, btn,
-    h('p', { class: 'small muted' }, 'Approving confirms the work and quantities above were done as asked.'));
+    h('p', { class: 'small' }, GO_AHEAD),
+    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Your name'), input), msg, btn);
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (btn.disabled) return;
@@ -214,7 +216,7 @@ async function load() {
   show(h('div', { class: 'empty' }, 'Loading the report'));
   const v = await call('tt_daywork_by_token', { p_token: token });
   if (v.error) return ERR[v.error] ? message(ERR[v.error]) : message(NO_LOAD, 'Try again', () => location.reload());   // a whole new page load: a library that failed to load is fetched again
-  show(heading(v), h('p', { class: 'small muted' }, 'CIBS asks you to confirm this extra work. Check the work and quantities, then approve.'), reportView(v), approveForm(v));
+  show(heading(v), h('p', { class: 'small muted' }, 'CIBS asks for your go-ahead for this extra work. Check what is asked for, then approve.'), reportView(v), approveForm(v));
 }
 load();
 </script>

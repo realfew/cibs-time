@@ -1,6 +1,6 @@
 ﻿// CIBS Time service worker: keeps the page files so the app opens with no signal. Network first, cache as the fallback.
 // CACHE is bumped by publish.ps1 on every publish so phones pick up new files.
-const CACHE = 'cibs-time-20261205-1421';
+const CACHE = 'cibs-time-20261205-1527';
 const FILES = ['./', './index.html', './rules.js', './store.js', './daywork.js', './daywork_store.js', './daywork_ui.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/wordmark.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
